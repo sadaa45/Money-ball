@@ -160,9 +160,9 @@ class MainActivity : ComponentActivity() {
                     Spacer(Modifier.height(24.dp))
                     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(c.card).padding(14.dp, 14.dp),
                         horizontalArrangement = Arrangement.SpaceBetween) {
-                        Stat("Spent", rs(spent), c.coral)
+                        Stat("Spent", rs(spent), c.coral, c)
                         Box(Modifier.width(1.dp).fillMaxHeight().background(c.divider))
-                        Stat("Reserved bills", rs(reserved), c.gold)
+                        Stat("Reserved bills", rs(reserved), c.gold, c)
                         Box(Modifier.width(1.dp).fillMaxHeight().background(c.divider))
                         Stat("Budget", rs(budget), c.text, c, onClick = { editBudget = true })
                     }
