@@ -24,7 +24,6 @@ import androidx.compose.ui.unit.*
 import kotlinx.coroutines.delay
 import kotlin.math.floor
 import kotlin.math.sin
-import kotlin.random.Random
 import org.json.JSONArray
 import org.json.JSONObject
 import java.text.SimpleDateFormat
@@ -56,15 +55,30 @@ enum class PixelCarModel(
     val body: Color,
     val shade: Color,
     val highlight: Color,
+    val wheelColor: Color,
     val accentLight: Color,
     val hasBigWing: Boolean,
-    val quadExhaust: Boolean
+    val quadExhaust: Boolean,
+    val animeLivery: Boolean = false,
+    val hasMSTripes: Boolean = false
 ) {
+    S15_LIVERY(
+        shortName = "S15",
+        body = Color(0xFFF4F6F8),
+        shade = Color(0xFFC6CFD8),
+        highlight = Color(0xFFFFFFFF),
+        wheelColor = Color(0xFF7FD92B),
+        accentLight = Color(0xFFE8F6FF),
+        hasBigWing = true,
+        quadExhaust = false,
+        animeLivery = true
+    ),
     GTR_R34(
         shortName = "R34",
         body = Color(0xFF1D6FE5),
         shade = Color(0xFF113F8A),
         highlight = Color(0xFF6EB2FF),
+        wheelColor = Color(0xFFD8E0E8),
         accentLight = Color(0xFFDFF4FF),
         hasBigWing = true,
         quadExhaust = false
@@ -74,6 +88,7 @@ enum class PixelCarModel(
         body = Color(0xFF5D7B9B),
         shade = Color(0xFF33475E),
         highlight = Color(0xFFA7C2DC),
+        wheelColor = Color(0xFFC6D0DA),
         accentLight = Color(0xFFFFF3C4),
         hasBigWing = false,
         quadExhaust = false
@@ -83,27 +98,52 @@ enum class PixelCarModel(
         body = Color(0xFF2AA3C6),
         shade = Color(0xFF165B73),
         highlight = Color(0xFF8BE2FA),
+        wheelColor = Color(0xFFE4E9EE),
         accentLight = Color(0xFFFFFFFF),
         hasBigWing = true,
-        quadExhaust = true
+        quadExhaust = true,
+        hasMSTripes = true
     ),
     BMW_M5(
         shortName = "M5",
         body = Color(0xFF3B4352),
         shade = Color(0xFF1F242E),
         highlight = Color(0xFF8592A6),
+        wheelColor = Color(0xFFB5C0CC),
         accentLight = Color(0xFFE8F4FF),
         hasBigWing = false,
-        quadExhaust = true
+        quadExhaust = true,
+        hasMSTripes = true
     ),
-    FERRARI(
+    FERRARI_F40(
         shortName = "F40",
         body = Color(0xFFE02B2B),
         shade = Color(0xFF8F1212),
         highlight = Color(0xFFFF7A7A),
+        wheelColor = Color(0xFFD5DCE4),
         accentLight = Color(0xFFFFF0A8),
         hasBigWing = true,
         quadExhaust = true
+    ),
+    HONDA_NSX(
+        shortName = "NSX",
+        body = Color(0xFFE8EDF2),
+        shade = Color(0xFF9AA7B5),
+        highlight = Color(0xFFFFFFFF),
+        wheelColor = Color(0xFFE3B23C),
+        accentLight = Color(0xFFFFF6D6),
+        hasBigWing = true,
+        quadExhaust = false
+    ),
+    SUPRA_MK4(
+        shortName = "SUPRA",
+        body = Color(0xFFD6362E),
+        shade = Color(0xFF821914),
+        highlight = Color(0xFFFF857A),
+        wheelColor = Color(0xFFCFD8E3),
+        accentLight = Color(0xFFEAF7FF),
+        hasBigWing = true,
+        quadExhaust = false
     )
 }
 
@@ -205,7 +245,6 @@ class MainActivity : ComponentActivity() {
         var carMood by remember { mutableStateOf(CarMood.CRUISE) }
         var carCycleProgress by remember { mutableFloatStateOf(0f) }
 
-        // If triggered near the end of the loop (> 0.85), wait until 0.15 of the next loop.
         LaunchedEffect(pendingReaction, carCycleProgress) {
             if (pendingReaction == PendingReaction.NONE) return@LaunchedEffect
             val nearEnd = carCycleProgress > 0.85f
@@ -249,7 +288,7 @@ class MainActivity : ComponentActivity() {
         Box(Modifier.fillMaxSize().systemBarsPadding()) {
             Column(Modifier.fillMaxSize()) {
 
-                // ---- Fixed header: title, savings/theme/car buttons, add-expense button ----
+                // ---- Fixed header ----
                 Column(Modifier.padding(24.dp, 20.dp, 24.dp, 0.dp)) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                         Column {
@@ -265,9 +304,13 @@ class MainActivity : ComponentActivity() {
                                 shape = CircleShape, color = c.card) {
                                 Box(contentAlignment = Alignment.Center) { Text(if (dark) "☀" else "🌙", fontSize = 18.sp) }
                             }
-                            Surface(onClick = cycleCar, modifier = Modifier.height(40.dp),
-                                shape = RoundedCornerShape(20.dp), color = c.card,
-                                border = BorderStroke(1.dp, carModel.highlight.copy(alpha = 0.65f))) {
+                            Surface(
+                                onClick = cycleCar,
+                                modifier = Modifier.height(40.dp),
+                                shape = RoundedCornerShape(20.dp),
+                                color = c.card,
+                                border = BorderStroke(1.dp, carModel.highlight.copy(alpha = 0.65f))
+                            ) {
                                 Row(
                                     modifier = Modifier.padding(horizontal = 10.dp),
                                     verticalAlignment = Alignment.CenterVertically,
@@ -293,7 +336,7 @@ class MainActivity : ComponentActivity() {
                     }
                 }
 
-                // ---- Scrollable middle: gauges, stats, tabs, list ----
+                // ---- Scrollable middle ----
                 LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(24.dp, 18.dp, 24.dp, 16.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     item {
@@ -354,7 +397,7 @@ class MainActivity : ComponentActivity() {
                     }
                 }
 
-                // ---- Fixed footer: pixel cars highway ----
+                // ---- Fixed footer: Touge / Highway Pixel Cars Scene ----
                 PixelHighwayScene(
                     c = c,
                     carModel = carModel,
@@ -414,7 +457,7 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    // ---------- Pixel Cars highway scene ----------
+    // ---------- Reference-style Pixel Highway Scene ----------
     @Composable
     fun PixelHighwayScene(
         c: Palette,
@@ -435,14 +478,14 @@ class MainActivity : ComponentActivity() {
             onCycleProgress(cycleProgress)
         }
 
-        val laneScroll by infinite.animateFloat(
+        val roadScroll by infinite.animateFloat(
             initialValue = 0f, targetValue = 1f,
-            animationSpec = infiniteRepeatable(tween(950, easing = LinearEasing), RepeatMode.Restart),
-            label = "laneScroll"
+            animationSpec = infiniteRepeatable(tween(820, easing = LinearEasing), RepeatMode.Restart),
+            label = "roadScroll"
         )
         val revBounce by infinite.animateFloat(
             initialValue = 0f, targetValue = (2 * Math.PI).toFloat(),
-            animationSpec = infiniteRepeatable(tween(260, easing = LinearEasing), RepeatMode.Restart),
+            animationSpec = infiniteRepeatable(tween(240, easing = LinearEasing), RepeatMode.Restart),
             label = "revBounce"
         )
 
@@ -454,78 +497,105 @@ class MainActivity : ComponentActivity() {
             }
         }
 
-        val px = 3.dp.toPx()
-        val carWidthPx = 42 * px
-        val carX = -carWidthPx + cycleProgress * (1f + 0.35f) * 1000f // scaled inside Canvas below
-
-        Box(modifier.height(148.dp)) {
+        Box(modifier.height(158.dp)) {
             Canvas(Modifier.fillMaxSize()) {
                 val w = size.width
                 val h = size.height
-                val pixel = 3.dp.toPx()
-                val horizonY = h * 0.28f
-                val roadTop = h * 0.44f
+                val px = 3.dp.toPx()
 
-                // Sky / backdrop
-                drawRect(c.bg, size = Size(w, roadTop))
+                val forestTop = 0f
+                val bushTop = h * 0.16f
+                val ridgeTop = h * 0.30f
+                val railTop = h * 0.36f
+                val roadTop = h * 0.48f
 
-                // Subtle pixel skyline blocks
-                val cityColor = c.card.copy(alpha = 0.85f)
-                val blockW = 28.dp.toPx()
-                var bx = 0f
-                var idx = 0
-                while (bx < w) {
-                    val bh = (18 + ((idx * 13) % 26)).dp.toPx()
-                    drawPxRect(bx, roadTop - bh, blockW - 4.dp.toPx(), bh, cityColor, pixel)
-                    bx += blockW
-                    idx++
+                // 1. Dark pine tree line
+                drawRect(Color(0xFF1F3B24), topLeft = Offset(0f, forestTop), size = Size(w, bushTop))
+                val treeW = 14.dp.toPx()
+                val treeShift = (roadScroll * 0.25f) * treeW * 4f
+                var tx = -treeShift
+                var tIdx = 0
+                while (tx < w + treeW) {
+                    val th = (14 + ((tIdx * 7) % 10)).dp.toPx()
+                    drawPxRect(tx, bushTop - th + 4.dp.toPx(), treeW - 2.dp.toPx(), th, Color(0xFF2B5230), px)
+                    tx += treeW
+                    tIdx++
                 }
 
-                // Curb & asphalt
-                val asphalt = if (c.bg.luminance() < 0.3f) Color(0xFF282E34) else Color(0xFF39414A)
-                val curb = if (carMood == CarMood.SAVINGS_BOOST) c.gold else Color(0xFF8D99A6)
-                drawPxRect(0f, roadTop - 6.dp.toPx(), w, 6.dp.toPx(), curb, pixel)
-                drawRect(asphalt, topLeft = Offset(0f, roadTop), size = Size(w, h - roadTop))
-
-                // Scrolling dashed lane markings
-                val dashSpan = 64.dp.toPx()
-                val offset = laneScroll * dashSpan
-                val laneY = roadTop + (h - roadTop) * 0.56f
-                var dx = -offset
-                while (dx < w + dashSpan) {
-                    drawPxRect(dx, laneY, 34.dp.toPx(), 5.dp.toPx(), Color(0xFFE7ECF2).copy(alpha = 0.72f), pixel)
-                    dx += dashSpan
+                // 2. Mossy bushes
+                drawRect(Color(0xFF4F872D), topLeft = Offset(0f, bushTop), size = Size(w, ridgeTop - bushTop + 6.dp.toPx()))
+                val bushSpan = 56.dp.toPx()
+                val bushShift = (roadScroll * 0.45f) * bushSpan
+                var bux = -bushShift
+                while (bux < w + bushSpan) {
+                    drawPxRect(bux, bushTop + 2.dp.toPx(), 42.dp.toPx(), 16.dp.toPx(), Color(0xFF69A83B), px)
+                    drawPxRect(bux + 8.dp.toPx(), bushTop - 2.dp.toPx(), 26.dp.toPx(), 8.dp.toPx(), Color(0xFF7EC24A), px)
+                    bux += bushSpan
                 }
 
-                // Speed lines when boosting on savings
-                if (carMood == CarMood.SAVINGS_BOOST || boostFlash.value > 0.05f) {
-                    val alpha = (if (carMood == CarMood.SAVINGS_BOOST) 0.45f else 0f) + boostFlash.value * 0.35f
-                    for (s in 0..5) {
-                        val sy = roadTop + 10.dp.toPx() + s * 11.dp.toPx()
-                        val sx = ((w - ((laneScroll * 2.2f + s * 0.27f) % 1f) * (w + 140.dp.toPx())))
-                        drawPxRect(sx, sy, 48.dp.toPx(), 2.5.dp.toPx(), c.gold.copy(alpha = alpha), pixel)
+                // 3. Slate mountain/bank ridge
+                drawRect(Color(0xFF566078), topLeft = Offset(0f, ridgeTop), size = Size(w, railTop - ridgeTop + 4.dp.toPx()))
+
+                // 4. Amber/brown guardrail + posts
+                val postSpan = 34.dp.toPx()
+                val postShift = roadScroll * postSpan
+                var pxPos = -postShift
+                while (pxPos < w + postSpan) {
+                    drawPxRect(pxPos, railTop, 6.dp.toPx(), roadTop - railTop + 2.dp.toPx(), Color(0xFF6E3B16), px)
+                    pxPos += postSpan
+                }
+                drawPxRect(0f, railTop + 2.dp.toPx(), w, 11.dp.toPx(), Color(0xFFB56B24), px)
+                drawPxRect(0f, railTop + 4.dp.toPx(), w, 3.dp.toPx(), Color(0xFFD9903E), px)
+
+                // 5. Asphalt + solid white shoulder line
+                drawRect(Color(0xFF2B3036), topLeft = Offset(0f, roadTop), size = Size(w, h - roadTop))
+                drawPxRect(0f, roadTop, w, 4.dp.toPx(), Color(0xFFE9EEF2), px)
+
+                // 6. Multi-row dashed lane markings
+                val dashSpan = 76.dp.toPx()
+                val dashShift = roadScroll * dashSpan
+                val laneRows = listOf(
+                    roadTop + (h - roadTop) * 0.25f,
+                    roadTop + (h - roadTop) * 0.56f,
+                    roadTop + (h - roadTop) * 0.82f
+                )
+                laneRows.forEachIndexed { rIdx, ly ->
+                    var dx = -dashShift - rIdx * 22.dp.toPx()
+                    while (dx < w + dashSpan) {
+                        drawPxRect(dx, ly, 30.dp.toPx(), 4.dp.toPx(), Color(0xFFD5DCE4).copy(alpha = 0.68f), px)
+                        dx += dashSpan
                     }
                 }
 
-                // Compute car X across full screen width (left -> right)
-                val carW = 42 * pixel
-                val travelStart = -carW - 12.dp.toPx()
-                val travelEnd = w + 12.dp.toPx()
+                // Speed lines on savings boost
+                if (carMood == CarMood.SAVINGS_BOOST || boostFlash.value > 0.05f) {
+                    val alpha = (if (carMood == CarMood.SAVINGS_BOOST) 0.42f else 0f) + boostFlash.value * 0.35f
+                    for (s in 0..4) {
+                        val sy = roadTop + 12.dp.toPx() + s * 14.dp.toPx()
+                        val sx = w - ((roadScroll * 2.4f + s * 0.23f) % 1f) * (w + 150.dp.toPx())
+                        drawPxRect(sx, sy, 52.dp.toPx(), 3.dp.toPx(), c.gold.copy(alpha = alpha), px)
+                    }
+                }
+
+                // 7. Car driving left -> right
+                val carW = 54 * px
+                val travelStart = -carW - 16.dp.toPx()
+                val travelEnd = w + 16.dp.toPx()
                 val x = travelStart + cycleProgress * (travelEnd - travelStart)
                 val bounce = when (carMood) {
                     CarMood.EXPENSE_REV -> sin(revBounce) * 2.2.dp.toPx()
                     CarMood.SAVINGS_BOOST -> sin(revBounce * 1.4f) * 1.5.dp.toPx()
-                    CarMood.CRUISE -> sin(laneScroll * Math.PI * 4.0).toFloat() * 0.8.dp.toPx()
+                    CarMood.CRUISE -> sin(roadScroll * Math.PI * 4.0).toFloat() * 0.7.dp.toPx()
                 }
-                val y = roadTop + 10.dp.toPx() + bounce
+                val y = roadTop + 5.dp.toPx() + bounce
 
-                drawDetailedPixelCar(
+                drawReferencePixelCar(
                     model = carModel,
                     mood = carMood,
                     x = x,
                     y = y,
-                    px = pixel,
-                    tick = laneScroll
+                    px = px,
+                    tick = roadScroll
                 )
             }
         }
@@ -539,7 +609,7 @@ class MainActivity : ComponentActivity() {
         drawRect(color = color, topLeft = Offset(sx, sy), size = Size(sw, sh))
     }
 
-    private fun DrawScope.drawDetailedPixelCar(
+    private fun DrawScope.drawReferencePixelCar(
         model: PixelCarModel,
         mood: CarMood,
         x: Float,
@@ -547,76 +617,84 @@ class MainActivity : ComponentActivity() {
         px: Float,
         tick: Float
     ) {
-        val outline = Color(0xFF0E1216)
-        val glass = Color(0xFF1D2C3A)
-        val glassGlint = Color(0xFF8FD3F4)
-        val tireColor = Color(0xFF15181C)
-        val rimColor = Color(0xFFD5DCE4)
+        val outline = Color(0xFF0B0E12)
+        val glass = Color(0xFF1A222B)
+        val glassGlint = Color(0xFF88B4D4)
+        val tire = Color(0xFF121519)
 
-        // Exhaust puffs / flames
-        val exhaustY = y + 15 * px
+        // Exhaust / flames
+        val exhaustY = y + 19 * px
         if (mood == CarMood.SAVINGS_BOOST) {
-            val flameLen = (7 + ((tick * 16).toInt() % 5)) * px
-            drawPxRect(x - flameLen, exhaustY - px, flameLen, 3 * px, Color(0xFFFFB703))
-            drawPxRect(x - flameLen * 0.6f, exhaustY, flameLen * 0.6f, px, Color(0xFFFF595E))
+            val flameLen = (8 + ((tick * 16).toInt() % 5)) * px
+            drawPxRect(x - flameLen, exhaustY - px, flameLen, 3 * px, Color(0xFFFFB703), px)
+            drawPxRect(x - flameLen * 0.6f, exhaustY, flameLen * 0.6f, 2 * px, Color(0xFFFF595E), px)
         } else {
-            val puffX = x - (5 + ((tick * 12).toInt() % 4)) * px
-            drawPxRect(puffX, exhaustY - px, 3 * px, 2 * px, Color(0xFFD8E0E8).copy(alpha = 0.55f))
+            val puffX = x - (4 + ((tick * 12).toInt() % 4)) * px
+            drawPxRect(puffX, exhaustY, 3 * px, 2 * px, Color(0xFFD0D8E0).copy(alpha = 0.55f), px)
         }
 
-        // Rear GT wing / spoiler (R34, M3, F40)
+        // GT wing + struts
         if (model.hasBigWing) {
-            drawPxRect(x + 2 * px, y + 2 * px, 6 * px, 2 * px, outline)
-            drawPxRect(x + 1 * px, y, 9 * px, 2 * px, model.highlight)
-            drawPxRect(x + 4 * px, y + 4 * px, 2 * px, 5 * px, outline)
+            drawPxRect(x + 2 * px, y + 2 * px, 9 * px, 2 * px, outline, px)
+            drawPxRect(x + 3 * px, y + 2 * px, 7 * px, px, model.highlight, px)
+            drawPxRect(x + 6 * px, y + 4 * px, 2 * px, 6 * px, outline, px)
+            drawPxRect(x + 9 * px, y + 5 * px, 2 * px, 5 * px, outline, px)
         }
 
-        // Cabin / greenhouse
-        drawPxRect(x + 10 * px, y + 2 * px, 18 * px, 8 * px, outline)
-        drawPxRect(x + 11 * px, y + 3 * px, 16 * px, 6 * px, model.body)
-        // Side windows
-        drawPxRect(x + 12 * px, y + 4 * px, 6 * px, 4 * px, glass)
-        drawPxRect(x + 19 * px, y + 4 * px, 7 * px, 4 * px, glass)
-        drawPxRect(x + 13 * px, y + 4 * px, 2 * px, px, glassGlint)
-        drawPxRect(x + 20 * px, y + 4 * px, 3 * px, px, glassGlint)
+        // Cabin / roof / driver helmet
+        drawPxRect(x + 13 * px, y + 4 * px, 22 * px, 8 * px, outline, px)
+        drawPxRect(x + 14 * px, y + 5 * px, 20 * px, 6 * px, model.body, px)
+        drawPxRect(x + 16 * px, y + 6 * px, 7 * px, 5 * px, glass, px)
+        drawPxRect(x + 24 * px, y + 6 * px, 9 * px, 5 * px, glass, px)
+        // Driver helmet silhouette
+        drawPxRect(x + 21 * px, y + 6 * px, 4 * px, 4 * px, Color(0xFF9AA5B1), px)
+        drawPxRect(x + 17 * px, y + 6 * px, 2 * px, px, glassGlint, px)
+        drawPxRect(x + 26 * px, y + 6 * px, 3 * px, px, glassGlint, px)
 
-        // Main body silhouette (wedge / coupe / sedan cues)
-        drawPxRect(x + px, y + 8 * px, 39 * px, 10 * px, outline)
-        drawPxRect(x + 2 * px, y + 9 * px, 37 * px, 8 * px, model.body)
+        // Widebody chassis
+        drawPxRect(x + 2 * px, y + 11 * px, 50 * px, 11 * px, outline, px)
+        drawPxRect(x + 3 * px, y + 12 * px, 48 * px, 8 * px, model.body, px)
 
-        // Hood & roof highlight
-        drawPxRect(x + 27 * px, y + 8 * px, 11 * px, 2 * px, model.highlight)
-        drawPxRect(x + 11 * px, y + 2 * px, 15 * px, px, model.highlight)
-
-        // Lower side skirt & shading
-        drawPxRect(x + 3 * px, y + 14 * px, 35 * px, 3 * px, model.shade)
-        if (model == PixelCarModel.BMW_M3 || model == PixelCarModel.BMW_M5) {
-            // Subtle M tri-color stripe on fender
-            drawPxRect(x + 28 * px, y + 10 * px, 2 * px, px, Color(0xFF00A8E8))
-            drawPxRect(x + 30 * px, y + 10 * px, 2 * px, px, Color(0xFF3A4F9E))
-            drawPxRect(x + 32 * px, y + 10 * px, 2 * px, px, Color(0xFFE63946))
+        // Anime livery stripe/art on S15 (like reference image)
+        if (model.animeLivery) {
+            drawPxRect(x + 18 * px, y + 13 * px, 14 * px, 6 * px, Color(0xFFFF88B8), px)
+            drawPxRect(x + 15 * px, y + 14 * px, 6 * px, 5 * px, Color(0xFFFFB5D2), px)
+            drawPxRect(x + 24 * px, y + 12 * px, 10 * px, 4 * px, Color(0xFFFFD6E7), px)
         }
 
-        // Tail lights (brighter red on EXPENSE_REV)
-        val tailColor = if (mood == CarMood.EXPENSE_REV) Color(0xFFFF1E1E) else Color(0xFFC92A2A)
-        drawPxRect(x + 2 * px, y + 10 * px, 3 * px, 3 * px, tailColor)
+        // Hood & skirt shading + front lip
+        drawPxRect(x + 36 * px, y + 12 * px, 14 * px, 2 * px, model.highlight, px)
+        drawPxRect(x + 4 * px, y + 18 * px, 46 * px, 3 * px, model.shade, px)
+        drawPxRect(x + 48 * px, y + 19 * px, 5 * px, 2 * px, outline, px)
 
-        // Headlights + DRL
-        drawPxRect(x + 37 * px, y + 10 * px, 3 * px, 3 * px, model.accentLight)
-        drawPxRect(x + 38 * px, y + 11 * px, 2 * px, px, Color.White)
+        // M tri-color fender accents
+        if (model.hasMSTripes) {
+            drawPxRect(x + 38 * px, y + 14 * px, 2 * px, px, Color(0xFF00A8E8), px)
+            drawPxRect(x + 40 * px, y + 14 * px, 2 * px, px, Color(0xFF3A4F9E), px)
+            drawPxRect(x + 42 * px, y + 14 * px, 2 * px, px, Color(0xFFE63946), px)
+        }
 
-        // Exhaust tips
-        drawPxRect(x, exhaustY, 2 * px, 2 * px, rimColor)
+        // Tail light & diffuser
+        val tailColor = if (mood == CarMood.EXPENSE_REV) Color(0xFFFF1A1A) else Color(0xFFC92A2A)
+        drawPxRect(x + 3 * px, y + 13 * px, 4 * px, 3 * px, tailColor, px)
+
+        // Headlight
+        drawPxRect(x + 47 * px, y + 13 * px, 4 * px, 3 * px, model.accentLight, px)
+        drawPxRect(x + 49 * px, y + 14 * px, 2 * px, px, Color.White, px)
+
+        // Exhaust tip(s)
+        drawPxRect(x + px, exhaustY, 2 * px, 2 * px, Color(0xFFD5DCE4), px)
         if (model.quadExhaust) {
-            drawPxRect(x, exhaustY - 2 * px, 2 * px, px, rimColor)
+            drawPxRect(x + px, exhaustY - 2 * px, 2 * px, px, Color(0xFFD5DCE4), px)
         }
 
-        // Wheels + spinning spokes
-        for (wheelX in listOf(x + 7 * px, x + 29 * px)) {
-            drawPxRect(wheelX, y + 13 * px, 7 * px, 7 * px, tireColor)
-            drawPxRect(wheelX + 2 * px, y + 15 * px, 3 * px, 3 * px, rimColor)
-            val spokeOffset = ((tick * 12).toInt() % 3) * px
-            drawPxRect(wheelX + spokeOffset, y + 16 * px, px, px, outline)
+        // Widebody wheels + colored/alloy rims
+        for (wheelX in listOf(x + 9 * px, x + 39 * px)) {
+            drawPxRect(wheelX - px, y + 15 * px, 11 * px, 9 * px, outline, px)
+            drawPxRect(wheelX, y + 16 * px, 9 * px, 8 * px, tire, px)
+            drawPxRect(wheelX + 2 * px, y + 18 * px, 5 * px, 4 * px, model.wheelColor, px)
+            val spokeX = wheelX + (2 + ((tick * 12).toInt() % 4)) * px
+            drawPxRect(spokeX, y + 19 * px, px, 2 * px, outline, px)
         }
     }
 
