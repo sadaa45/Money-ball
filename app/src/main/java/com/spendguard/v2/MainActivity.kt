@@ -18,6 +18,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.*
@@ -175,7 +176,8 @@ class MainActivity : ComponentActivity() {
     fun App() {
         val prefs = remember { getSharedPreferences("money", MODE_PRIVATE) }
         var dark by remember { mutableStateOf(prefs.getBoolean("dark", true)) }
-        var carIndex by remember { mutableIntStateOf(prefs.getInt("carIndex", 0).coerceIn(0, PixelCarModel.entries.lastIndex)) }
+        val models = PixelCarModel.values()
+        var carIndex by remember { mutableIntStateOf(prefs.getInt("carIndex", 0).coerceIn(0, models.lastIndex)) }
         val c = if (dark) DarkPalette else LightPalette
 
         var month by remember { mutableStateOf(prefs.getString("month", null) ?: now("yyyy-MM")) }
@@ -216,9 +218,9 @@ class MainActivity : ComponentActivity() {
                     setSavings = { savings = it; save() },
                     dark = dark,
                     toggleDark = { dark = !dark; save() },
-                    carModel = PixelCarModel.entries[carIndex],
+                    carModel = models[carIndex],
                     cycleCar = {
-                        carIndex = (carIndex + 1) % PixelCarModel.entries.size
+                        carIndex = (carIndex + 1) % models.size
                         save()
                     }
                 )
@@ -655,7 +657,7 @@ class MainActivity : ComponentActivity() {
         drawPxRect(x + 2 * px, y + 11 * px, 50 * px, 11 * px, outline, px)
         drawPxRect(x + 3 * px, y + 12 * px, 48 * px, 8 * px, model.body, px)
 
-        // Anime livery stripe/art on S15 (like reference image)
+        // Anime livery stripe/art on S15
         if (model.animeLivery) {
             drawPxRect(x + 18 * px, y + 13 * px, 14 * px, 6 * px, Color(0xFFFF88B8), px)
             drawPxRect(x + 15 * px, y + 14 * px, 6 * px, 5 * px, Color(0xFFFFB5D2), px)
@@ -721,11 +723,18 @@ class MainActivity : ComponentActivity() {
         Box(Modifier.size(64.dp), contentAlignment = Alignment.Center) {
             Canvas(Modifier.fillMaxSize()) {
                 val stroke = 7.dp.toPx()
-                drawArc(c.divider, 0f, 360f, false, style = Stroke(stroke), size = Size(size.width - stroke, size.height - stroke),
-                    topLeft = Offset(stroke / 2, stroke / 2))
-                drawArc(c.gold, -90f, 360f * animated, false, style = Stroke(stroke, cap = StrokeCap.Round),
+                drawArc(
+                    c.divider, 0f, 360f, false,
+                    style = Stroke(stroke),
                     size = Size(size.width - stroke, size.height - stroke),
-                    topLeft = Offset(stroke / 2, stroke / 2))
+                    topLeft = Offset(stroke / 2, stroke / 2)
+                )
+                drawArc(
+                    c.gold, -90f, 360f * animated, false,
+                    style = Stroke(stroke, cap = StrokeCap.Round),
+                    size = Size(size.width - stroke, size.height - stroke),
+                    topLeft = Offset(stroke / 2, stroke / 2)
+                )
             }
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Text("$daysLeft", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = c.text)
