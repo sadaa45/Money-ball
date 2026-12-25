@@ -26,7 +26,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.*
 import kotlinx.coroutines.delay
-import kotlin.math.ceil
 import kotlin.math.sin
 import kotlin.random.Random
 import org.json.JSONArray
@@ -168,13 +167,13 @@ class MainActivity : ComponentActivity() {
                 PendingReaction.SAVINGS -> {
                     gunThrowProgress.snapTo(0f)
                     catMood = CatMood.SAVINGS_FLEX_GUN
-                    delay(BOAT_LOOP_MS * 0.22f.toLong())
+                    delay((BOAT_LOOP_MS * 0.22f).toLong())
 
                     catMood = CatMood.SAVINGS_THROW_GUN
                     gunThrowProgress.animateTo(1f, tween((BOAT_LOOP_MS * 0.43f).toInt(), easing = LinearEasing))
 
                     catMood = CatMood.SAVINGS_THUMBS_UP
-                    delay(BOAT_LOOP_MS * 0.35f.toLong())
+                    delay((BOAT_LOOP_MS * 0.35f).toLong())
 
                     catMood = CatMood.NORMAL
                     gunThrowProgress.snapTo(0f)
@@ -293,7 +292,6 @@ class MainActivity : ComponentActivity() {
                 // ---- Fixed footer: ocean + detailed cartoon boat ----
                 OceanScene(
                     c = c,
-                    fishFraction = fraction,
                     surgeSignal = surgeSignal,
                     catMood = catMood,
                     gunThrowProgress = gunThrowProgress.value,
@@ -356,7 +354,6 @@ class MainActivity : ComponentActivity() {
     @Composable
     fun OceanScene(
         c: Palette,
-        fishFraction: Float,
         surgeSignal: Int,
         catMood: CatMood,
         gunThrowProgress: Float,
@@ -412,9 +409,6 @@ class MainActivity : ComponentActivity() {
             }
         }
 
-        val maxFish = 5
-        val fishCount = ceil((fishFraction.coerceIn(0f, 1f)) * maxFish).toInt().coerceIn(0, maxFish)
-
         Box(modifier.height(178.dp)) {
             Canvas(Modifier.fillMaxSize()) {
                 val w = size.width
@@ -452,26 +446,6 @@ class MainActivity : ComponentActivity() {
                 val boatY = waterLine + 4.dp.toPx() + bob - lift
                 val tilt = sin(bobPhase * 0.7f) * 3.5f + bigWave.value * 8f
 
-                // Detailed cartoon fish swimming along the water
-                val fishSpacing = 38.dp.toPx()
-                for (i in 1..fishCount) {
-                    val fx = boatX - 52.dp.toPx() - (i * fishSpacing)
-                    if (fx < -40f || fx > w + 40f) continue
-                    val fy = waterLine + 24.dp.toPx() + (i % 2) * 14.dp.toPx() + sin(bobPhase + i * 1.1f).toFloat() * 4.dp.toPx()
-                    val bodyColor = when (i % 3) {
-                        0 -> Color(0xFFF39C4A)
-                        1 -> Color(0xFFF2B84B)
-                        else -> Color(0xFFFF7B6B)
-                    }
-                    drawCartoonFish(
-                        cx = fx,
-                        cy = fy,
-                        scale = if (i % 2 == 0) 1.15f else 0.95f,
-                        bodyColor = bodyColor,
-                        tailWag = sin(wavePhase * 2.5f + i) * 4f
-                    )
-                }
-
                 // Detailed cartoon boat + bucket behind cat + bigger detailed cat
                 rotate(degrees = tilt, pivot = Offset(boatX, boatY)) {
                     val boatW = 132.dp.toPx()
@@ -505,7 +479,6 @@ class MainActivity : ComponentActivity() {
                         val gx = splashX + sway
                         val tiltAngle = sin(sinkT * Math.PI * 5.0).toFloat() * 28f
 
-                        // Small splash ring when entering water
                         if (sinkT < 0.25f) {
                             val ringAlpha = (1f - sinkT / 0.25f) * 0.65f
                             drawOval(
@@ -534,65 +507,6 @@ class MainActivity : ComponentActivity() {
                 )
             }
         }
-    }
-
-    private fun DrawScope.drawCartoonFish(
-        cx: Float,
-        cy: Float,
-        scale: Float,
-        bodyColor: Color,
-        tailWag: Float
-    ) {
-        val outline = Color(0xFF1A252C)
-        val w = 26.dp.toPx() * scale
-        val h = 13.dp.toPx() * scale
-
-        val tail = Path().apply {
-            moveTo(cx - w * 0.42f, cy)
-            lineTo(cx - w * 0.82f, cy - h * 0.48f + tailWag)
-            lineTo(cx - w * 0.68f, cy)
-            lineTo(cx - w * 0.82f, cy + h * 0.48f + tailWag)
-            close()
-        }
-        drawPath(tail, bodyColor.copy(alpha = 0.9f))
-        drawPath(tail, outline, style = Stroke(width = 1.6.dp.toPx(), join = StrokeJoin.Round))
-
-        val dorsal = Path().apply {
-            moveTo(cx - w * 0.12f, cy - h * 0.42f)
-            quadraticBezierTo(cx + w * 0.04f, cy - h * 0.95f, cx + w * 0.22f, cy - h * 0.42f)
-            close()
-        }
-        drawPath(dorsal, bodyColor.copy(alpha = 0.78f))
-        drawPath(dorsal, outline, style = Stroke(width = 1.5.dp.toPx()))
-
-        val body = Path().apply {
-            moveTo(cx - w * 0.48f, cy)
-            quadraticBezierTo(cx, cy - h * 0.65f, cx + w * 0.52f, cy)
-            quadraticBezierTo(cx, cy + h * 0.65f, cx - w * 0.48f, cy)
-            close()
-        }
-        drawPath(body, bodyColor)
-
-        drawOval(
-            color = Color.White.copy(alpha = 0.28f),
-            topLeft = Offset(cx - w * 0.12f, cy + h * 0.05f),
-            size = Size(w * 0.42f, h * 0.32f)
-        )
-
-        for (s in listOf(-0.18f, 0.02f, 0.20f)) {
-            drawLine(
-                color = outline.copy(alpha = 0.38f),
-                start = Offset(cx + w * s, cy - h * 0.34f),
-                end = Offset(cx + w * (s - 0.04f), cy + h * 0.22f),
-                strokeWidth = 1.6.dp.toPx(),
-                cap = StrokeCap.Round
-            )
-        }
-
-        drawPath(body, outline, style = Stroke(width = 1.8.dp.toPx(), join = StrokeJoin.Round))
-
-        drawCircle(Color.White, radius = 2.5.dp.toPx() * scale, center = Offset(cx + w * 0.30f, cy - h * 0.08f))
-        drawCircle(outline, radius = 1.3.dp.toPx() * scale, center = Offset(cx + w * 0.33f, cy - h * 0.08f))
     }
 
     private fun DrawScope.drawCartoonBoatScene(
@@ -672,35 +586,68 @@ class MainActivity : ComponentActivity() {
         drawCircle(c.gold, radius = 3.dp.toPx(), center = Offset(bx + bw * 0.55f, by - 1.dp.toPx()))
         drawPath(bucket, ink, style = Stroke(width = 1.8.dp.toPx(), join = StrokeJoin.Round))
 
-        // ---- Bigger, more detailed cartoon cat ----
+        // ---- Bigger, extra-detailed cartoon cat ----
         val catX = w * 0.42f - recoil * 3.dp.toPx()
         val catY = deckY - 18.dp.toPx() + sin(bobPhase * 1.2f) * 1.2.dp.toPx()
         val catOrange = Color(0xFFF39C4A)
         val catCream = Color(0xFFFFEED9)
         val catStripe = Color(0xFFD2762B)
+        val innerEar = Color(0xFFFFB5B8)
 
-        // Torso + sailor scarf
+        // Tail wagging behind the cat
+        val tailWag = sin(wavePhase * 2.2f) * 5.dp.toPx()
+        val tail = Path().apply {
+            moveTo(catX - 13.dp.toPx(), catY + 18.dp.toPx())
+            quadraticBezierTo(
+                catX - 28.dp.toPx(), catY + 16.dp.toPx() + tailWag,
+                catX - 24.dp.toPx(), catY + 2.dp.toPx() + tailWag
+            )
+        }
+        drawPath(tail, ink, style = Stroke(width = 7.dp.toPx(), cap = StrokeCap.Round))
+        drawPath(tail, catOrange, style = Stroke(width = 4.2.dp.toPx(), cap = StrokeCap.Round))
+
+        // Torso + sailor scarf + gold badge
         drawRoundRect(catOrange, Offset(catX - 15.dp.toPx(), catY + 2.dp.toPx()), Size(30.dp.toPx(), 22.dp.toPx()), CornerRadius(11.dp.toPx(), 11.dp.toPx()))
         drawRoundRect(catCream, Offset(catX - 7.dp.toPx(), catY + 7.dp.toPx()), Size(14.dp.toPx(), 15.dp.toPx()), CornerRadius(7.dp.toPx(), 7.dp.toPx()))
         drawRoundRect(c.accent, Offset(catX - 13.dp.toPx(), catY + 3.dp.toPx()), Size(26.dp.toPx(), 6.dp.toPx()), CornerRadius(3.dp.toPx(), 3.dp.toPx()))
+        drawCircle(c.gold, radius = 2.6.dp.toPx(), center = Offset(catX, catY + 6.dp.toPx()))
+        drawRoundRect(ink, Offset(catX - 15.dp.toPx(), catY + 2.dp.toPx()), Size(30.dp.toPx(), 22.dp.toPx()), CornerRadius(11.dp.toPx(), 11.dp.toPx()), style = Stroke(1.6.dp.toPx()))
 
-        // Ears
+        // Ears + inner shading
         val leftEar = Path().apply {
             moveTo(catX - 14.dp.toPx(), catY - 4.dp.toPx()); lineTo(catX - 17.dp.toPx(), catY - 20.dp.toPx()); lineTo(catX - 3.dp.toPx(), catY - 12.dp.toPx()); close()
         }
         val rightEar = Path().apply {
             moveTo(catX + 14.dp.toPx(), catY - 4.dp.toPx()); lineTo(catX + 17.dp.toPx(), catY - 20.dp.toPx()); lineTo(catX + 3.dp.toPx(), catY - 12.dp.toPx()); close()
         }
+        val leftInner = Path().apply {
+            moveTo(catX - 12.dp.toPx(), catY - 6.dp.toPx()); lineTo(catX - 14.dp.toPx(), catY - 16.dp.toPx()); lineTo(catX - 6.dp.toPx(), catY - 11.dp.toPx()); close()
+        }
+        val rightInner = Path().apply {
+            moveTo(catX + 12.dp.toPx(), catY - 6.dp.toPx()); lineTo(catX + 14.dp.toPx(), catY - 16.dp.toPx()); lineTo(catX + 6.dp.toPx(), catY - 11.dp.toPx()); close()
+        }
         drawPath(leftEar, catOrange); drawPath(rightEar, catOrange)
+        drawPath(leftInner, innerEar); drawPath(rightInner, innerEar)
         drawPath(leftEar, ink, style = Stroke(1.8.dp.toPx(), join = StrokeJoin.Round))
         drawPath(rightEar, ink, style = Stroke(1.8.dp.toPx(), join = StrokeJoin.Round))
 
-        // Head & stripes
+        // Head, cheek tufts & tabby stripes
         drawOval(catOrange, Offset(catX - 18.dp.toPx(), catY - 15.dp.toPx()), Size(36.dp.toPx(), 27.dp.toPx()))
-        for (dx in listOf(-4.5.dp.toPx(), 0f, 4.5.dp.toPx())) {
+        drawOval(catCream, Offset(catX - 10.dp.toPx(), catY - 1.dp.toPx()), Size(20.dp.toPx(), 12.dp.toPx()))
+        for (dx in listOf(-5.dp.toPx(), 0f, 5.dp.toPx())) {
             drawLine(catStripe, Offset(catX + dx, catY - 14.dp.toPx()), Offset(catX + dx, catY - 8.dp.toPx()), strokeWidth = 2.dp.toPx(), cap = StrokeCap.Round)
         }
         drawOval(ink, Offset(catX - 18.dp.toPx(), catY - 15.dp.toPx()), Size(36.dp.toPx(), 27.dp.toPx()), style = Stroke(1.8.dp.toPx()))
+
+        // Rosy cheeks
+        drawCircle(Color(0xFFFF8E9E).copy(alpha = 0.45f), radius = 3.2.dp.toPx(), center = Offset(catX - 12.dp.toPx(), catY + 3.dp.toPx()))
+        drawCircle(Color(0xFFFF8E9E).copy(alpha = 0.45f), radius = 3.2.dp.toPx(), center = Offset(catX + 12.dp.toPx(), catY + 3.dp.toPx()))
+
+        // Whiskers
+        for (dir in listOf(-1f, 1f)) {
+            drawLine(ink, Offset(catX + dir * 13.dp.toPx(), catY + 1.dp.toPx()), Offset(catX + dir * 23.dp.toPx(), catY - 1.dp.toPx()), strokeWidth = 1.3.dp.toPx(), cap = StrokeCap.Round)
+            drawLine(ink, Offset(catX + dir * 13.dp.toPx(), catY + 4.dp.toPx()), Offset(catX + dir * 22.dp.toPx(), catY + 5.dp.toPx()), strokeWidth = 1.3.dp.toPx(), cap = StrokeCap.Round)
+        }
 
         // Eyes
         if (catMood == CatMood.SAVINGS_THUMBS_UP) {
@@ -711,8 +658,8 @@ class MainActivity : ComponentActivity() {
             drawCircle(Color.White, radius = 4.2.dp.toPx(), center = Offset(catX + 6.5.dp.toPx(), catY - 2.dp.toPx()))
             drawCircle(ink, radius = 2.5.dp.toPx(), center = Offset(catX - 6.dp.toPx(), catY - 2.dp.toPx()))
             drawCircle(ink, radius = 2.5.dp.toPx(), center = Offset(catX + 6.dp.toPx(), catY - 2.dp.toPx()))
-            drawCircle(Color.White, radius = 1.dp.toPx(), center = Offset(catX - 5.2.dp.toPx(), catY - 3.dp.toPx()))
-            drawCircle(Color.White, radius = 1.dp.toPx(), center = Offset(catX + 6.8.dp.toPx(), catY - 3.dp.toPx()))
+            drawCircle(Color.White, radius = 1.1.dp.toPx(), center = Offset(catX - 5.2.dp.toPx(), catY - 3.dp.toPx()))
+            drawCircle(Color.White, radius = 1.1.dp.toPx(), center = Offset(catX + 6.8.dp.toPx(), catY - 3.dp.toPx()))
             if (catMood == CatMood.THREAT || catMood == CatMood.SAVINGS_FLEX_GUN) {
                 drawLine(ink, Offset(catX - 11.dp.toPx(), catY - 7.dp.toPx()), Offset(catX - 2.dp.toPx(), catY - 4.dp.toPx()), strokeWidth = 2.2.dp.toPx(), cap = StrokeCap.Round)
                 drawLine(ink, Offset(catX + 11.dp.toPx(), catY - 7.dp.toPx()), Offset(catX + 2.dp.toPx(), catY - 4.dp.toPx()), strokeWidth = 2.2.dp.toPx(), cap = StrokeCap.Round)
@@ -733,6 +680,8 @@ class MainActivity : ComponentActivity() {
             CatMood.NORMAL -> {
                 drawCircle(catCream, radius = 4.5.dp.toPx(), center = Offset(catX - 10.dp.toPx(), deckY - 1.dp.toPx()))
                 drawCircle(catCream, radius = 4.5.dp.toPx(), center = Offset(catX + 10.dp.toPx(), deckY - 1.dp.toPx()))
+                drawCircle(ink, radius = 4.5.dp.toPx(), center = Offset(catX - 10.dp.toPx(), deckY - 1.dp.toPx()), style = Stroke(1.4.dp.toPx()))
+                drawCircle(ink, radius = 4.5.dp.toPx(), center = Offset(catX + 10.dp.toPx(), deckY - 1.dp.toPx()), style = Stroke(1.4.dp.toPx()))
             }
             CatMood.THREAT -> {
                 drawCircle(catCream, radius = 4.5.dp.toPx(), center = Offset(catX - 10.dp.toPx(), deckY - 1.dp.toPx()))
