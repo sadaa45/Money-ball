@@ -14,9 +14,11 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.*
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.translate
@@ -24,9 +26,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.*
 import kotlinx.coroutines.delay
-import kotlin.random.Random
 import kotlin.math.ceil
 import kotlin.math.sin
+import kotlin.random.Random
 import org.json.JSONArray
 import org.json.JSONObject
 import java.text.SimpleDateFormat
@@ -223,7 +225,7 @@ class MainActivity : ComponentActivity() {
                     }
                 }
 
-                // ---- Fixed footer: ocean + boat ----
+                // ---- Fixed footer: ocean + detailed cartoon boat ----
                 OceanScene(c, fraction, surgeSignal, Modifier.fillMaxWidth())
             }
         }
@@ -267,19 +269,19 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    // ---------- Ocean + boat animation ----------
+    // ---------- Ocean + cartoon boat animation ----------
     @Composable
     fun OceanScene(c: Palette, fishFraction: Float, surgeSignal: Int, modifier: Modifier = Modifier) {
         val infinite = rememberInfiniteTransition(label = "ocean")
 
         val boatProgress by infinite.animateFloat(
-            initialValue = -0.18f, targetValue = 1.18f,
-            animationSpec = infiniteRepeatable(tween(7000, easing = LinearEasing), RepeatMode.Restart),
+            initialValue = -0.22f, targetValue = 1.22f,
+            animationSpec = infiniteRepeatable(tween(11500, easing = LinearEasing), RepeatMode.Restart),
             label = "boatProgress"
         )
         val bobPhase by infinite.animateFloat(
             initialValue = 0f, targetValue = (2 * Math.PI).toFloat(),
-            animationSpec = infiniteRepeatable(tween(1400, easing = LinearEasing), RepeatMode.Restart),
+            animationSpec = infiniteRepeatable(tween(1500, easing = LinearEasing), RepeatMode.Restart),
             label = "bob"
         )
         val wavePhase by infinite.animateFloat(
@@ -307,19 +309,19 @@ class MainActivity : ComponentActivity() {
         val maxFish = 5
         val fishCount = ceil((fishFraction.coerceIn(0f, 1f)) * maxFish).toInt().coerceIn(0, maxFish)
 
-        Box(modifier.height(140.dp)) {
+        Box(modifier.height(178.dp)) {
             Canvas(Modifier.fillMaxSize()) {
                 val w = size.width
                 val h = size.height
-                val waterLine = h * 0.45f
+                val waterLine = h * 0.56f
 
                 drawRect(c.bg, size = Size(w, waterLine))
                 drawRect(
-                    Brush.verticalGradient(listOf(c.accent.copy(alpha = 0.55f), c.accent.copy(alpha = 0.9f))),
+                    Brush.verticalGradient(listOf(c.accent.copy(alpha = 0.55f), c.accent.copy(alpha = 0.95f))),
                     topLeft = Offset(0f, waterLine), size = Size(w, h - waterLine)
                 )
 
-                val baseAmp = 4.dp.toPx() + bigWave.value * 16.dp.toPx()
+                val baseAmp = 4.dp.toPx() + bigWave.value * 14.dp.toPx()
 
                 fun wave(amp: Float, phase: Float, yOffset: Float, alpha: Float) {
                     val path = Path()
@@ -335,53 +337,325 @@ class MainActivity : ComponentActivity() {
                     path.close()
                     drawPath(path, c.accent.copy(alpha = alpha))
                 }
-                wave(baseAmp * 0.6f, wavePhase + 1.5f, 12.dp.toPx(), 0.5f)
-                wave(baseAmp, wavePhase, 0f, 0.95f)
+                wave(baseAmp * 0.6f, wavePhase + 1.5f, 14.dp.toPx(), 0.45f)
+                wave(baseAmp, wavePhase, 0f, 0.92f)
 
                 val boatX = boatProgress * w
                 val bob = sin(bobPhase) * 4.dp.toPx()
-                val lift = bigWave.value * 14.dp.toPx()
-                val boatY = waterLine - 4.dp.toPx() + bob - lift
-                val tilt = bigWave.value * 12f
+                val lift = bigWave.value * 12.dp.toPx()
+                val boatY = waterLine + 4.dp.toPx() + bob - lift
+                val tilt = sin(bobPhase * 0.7f) * 3.5f + bigWave.value * 8f
 
-                val fishSpacing = 22.dp.toPx()
+                // Detailed cartoon fish swimming along the water
+                val fishSpacing = 38.dp.toPx()
                 for (i in 1..fishCount) {
-                    val fx = boatX - 36.dp.toPx() - (i * fishSpacing)
-                    if (fx < -20f || fx > w + 20f) continue
-                    val fy = waterLine + sin(bobPhase + i).toFloat() * 3.dp.toPx() + 6.dp.toPx()
-                    val fish = Path().apply {
-                        moveTo(fx, fy)
-                        quadraticBezierTo(fx + 8.dp.toPx(), fy - 5.dp.toPx(), fx + 16.dp.toPx(), fy)
-                        quadraticBezierTo(fx + 8.dp.toPx(), fy + 5.dp.toPx(), fx, fy)
-                        close()
-                        moveTo(fx, fy)
-                        lineTo(fx - 5.dp.toPx(), fy - 4.dp.toPx())
-                        lineTo(fx - 5.dp.toPx(), fy + 4.dp.toPx())
-                        close()
+                    val fx = boatX - 52.dp.toPx() - (i * fishSpacing)
+                    if (fx < -40f || fx > w + 40f) continue
+                    val fy = waterLine + 24.dp.toPx() + (i % 2) * 14.dp.toPx() + sin(bobPhase + i * 1.1f).toFloat() * 4.dp.toPx()
+                    val paletteIndex = i % 3
+                    val bodyColor = when (paletteIndex) {
+                        0 -> Color(0xFFF39C4A)
+                        1 -> Color(0xFFF2B84B)
+                        else -> Color(0xFFFF7B6B)
                     }
-                    drawPath(fish, c.gold.copy(alpha = 0.9f))
+                    drawCartoonFish(
+                        cx = fx,
+                        cy = fy,
+                        scale = if (i % 2 == 0) 1.15f else 0.95f,
+                        bodyColor = bodyColor,
+                        tailWag = sin(wavePhase * 2.5f + i) * 4f
+                    )
                 }
 
+                // Detailed cartoon boat + bucket behind cat + bigger detailed cat
                 rotate(degrees = tilt, pivot = Offset(boatX, boatY)) {
-                    translate(left = boatX - 30.dp.toPx(), top = boatY - 36.dp.toPx()) {
-                        val hull = Path().apply {
-                            moveTo(6f, 42f); lineTo(54f, 42f); lineTo(46f, 56f); lineTo(14f, 56f); close()
-                        }
-                        drawPath(hull, Color(0xFF8B5A2B))
-                        drawLine(Color(0xFF5C3A1E), Offset(30f, 42f), Offset(30f, 6f), strokeWidth = 3f)
-                        val sail = Path().apply {
-                            moveTo(30f, 8f); lineTo(30f, 38f); lineTo(8f, 32f); close()
-                        }
-                        drawPath(sail, Color.White)
-                        drawCircle(Color.White, radius = 10f, center = Offset(30f, 36f))
-                        drawCircle(Color(0xFFCFEAF9), radius = 3.2f, center = Offset(23f, 28f))
-                        drawCircle(Color(0xFFCFEAF9), radius = 3.2f, center = Offset(37f, 28f))
-                        drawCircle(Color(0xFF1A1E21), radius = 1.4f, center = Offset(26.5f, 35f))
-                        drawCircle(Color(0xFF1A1E21), radius = 1.4f, center = Offset(33.5f, 35f))
+                    val boatW = 132.dp.toPx()
+                    val boatH = 112.dp.toPx()
+                    translate(left = boatX - boatW * 0.52f, top = boatY - boatH * 0.76f) {
+                        drawCartoonBoatScene(boatW, boatH, bobPhase, wavePhase, c)
                     }
                 }
+
+                // Subtle foam crest around the waterline
+                drawLine(
+                    color = Color.White.copy(alpha = 0.28f),
+                    start = Offset((boatX - 68.dp.toPx()).coerceAtLeast(0f), waterLine + 3.dp.toPx() + bob * 0.5f),
+                    end = Offset((boatX + 68.dp.toPx()).coerceAtMost(w), waterLine + 3.dp.toPx() + bob * 0.5f),
+                    strokeWidth = 2.5.dp.toPx(),
+                    cap = StrokeCap.Round
+                )
             }
         }
+    }
+
+    private fun DrawScope.drawCartoonFish(
+        cx: Float,
+        cy: Float,
+        scale: Float,
+        bodyColor: Color,
+        tailWag: Float
+    ) {
+        val outline = Color(0xFF1A252C)
+        val w = 26.dp.toPx() * scale
+        val h = 13.dp.toPx() * scale
+
+        // Tail fin
+        val tail = Path().apply {
+            moveTo(cx - w * 0.42f, cy)
+            lineTo(cx - w * 0.82f, cy - h * 0.48f + tailWag)
+            lineTo(cx - w * 0.68f, cy)
+            lineTo(cx - w * 0.82f, cy + h * 0.48f + tailWag)
+            close()
+        }
+        drawPath(tail, bodyColor.copy(alpha = 0.9f))
+        drawPath(tail, outline, style = Stroke(width = 1.6.dp.toPx(), join = StrokeJoin.Round))
+
+        // Dorsal fin
+        val dorsal = Path().apply {
+            moveTo(cx - w * 0.12f, cy - h * 0.42f)
+            quadraticBezierTo(cx + w * 0.04f, cy - h * 0.95f, cx + w * 0.22f, cy - h * 0.42f)
+            close()
+        }
+        drawPath(dorsal, bodyColor.copy(alpha = 0.78f))
+        drawPath(dorsal, outline, style = Stroke(width = 1.5.dp.toPx()))
+
+        // Body
+        val body = Path().apply {
+            moveTo(cx - w * 0.48f, cy)
+            quadraticBezierTo(cx, cy - h * 0.65f, cx + w * 0.52f, cy)
+            quadraticBezierTo(cx, cy + h * 0.65f, cx - w * 0.48f, cy)
+            close()
+        }
+        drawPath(body, bodyColor)
+
+        // Belly highlight
+        drawOval(
+            color = Color.White.copy(alpha = 0.28f),
+            topLeft = Offset(cx - w * 0.12f, cy + h * 0.05f),
+            size = Size(w * 0.42f, h * 0.32f)
+        )
+
+        // Stripes
+        for (s in listOf(-0.18f, 0.02f, 0.20f)) {
+            drawLine(
+                color = outline.copy(alpha = 0.38f),
+                start = Offset(cx + w * s, cy - h * 0.34f),
+                end = Offset(cx + w * (s - 0.04f), cy + h * 0.22f),
+                strokeWidth = 1.6.dp.toPx(),
+                cap = StrokeCap.Round
+            )
+        }
+
+        drawPath(body, outline, style = Stroke(width = 1.8.dp.toPx(), join = StrokeJoin.Round))
+
+        // Eye
+        drawCircle(Color.White, radius = 2.5.dp.toPx() * scale, center = Offset(cx + w * 0.30f, cy - h * 0.08f))
+        drawCircle(outline, radius = 1.3.dp.toPx() * scale, center = Offset(cx + w * 0.33f, cy - h * 0.08f))
+    }
+
+    private fun DrawScope.drawCartoonBoatScene(
+        w: Float,
+        h: Float,
+        bobPhase: Float,
+        wavePhase: Float,
+        c: Palette
+    ) {
+        val ink = Color(0xFF1A2228)
+        val woodLight = Color(0xFFC68B59)
+        val woodMid = Color(0xFF966136)
+        val woodDark = Color(0xFF6A4121)
+
+        val mastX = w * 0.56f
+        val deckY = h * 0.70f
+
+        // Fluttering pennant flag at top of mast
+        val flagWave = sin(wavePhase * 2f) * 3.dp.toPx()
+        val flag = Path().apply {
+            moveTo(mastX, h * 0.06f)
+            quadraticBezierTo(mastX + w * 0.11f, h * 0.05f + flagWave, mastX + w * 0.20f, h * 0.11f + flagWave)
+            lineTo(mastX, h * 0.16f)
+            close()
+        }
+        drawPath(flag, c.coral)
+        drawPath(flag, ink, style = Stroke(width = 1.6.dp.toPx(), join = StrokeJoin.Round))
+
+        // Mast & yardarm
+        drawLine(woodDark, Offset(mastX, h * 0.06f), Offset(mastX, deckY), strokeWidth = 4.5.dp.toPx(), cap = StrokeCap.Round)
+        drawLine(woodDark, Offset(mastX - w * 0.22f, h * 0.22f), Offset(mastX + w * 0.22f, h * 0.22f), strokeWidth = 3.dp.toPx(), cap = StrokeCap.Round)
+
+        // Main cartoon sail
+        val sail = Path().apply {
+            moveTo(mastX + 2f, h * 0.23f)
+            quadraticBezierTo(mastX + w * 0.34f, h * 0.42f, mastX + w * 0.26f, deckY - 6f)
+            lineTo(mastX + 2f, deckY - 4f)
+            close()
+        }
+        drawPath(sail, Color(0xFFF9F6EE))
+        val sailStripe = Path().apply {
+            moveTo(mastX + 2f, h * 0.46f)
+            quadraticBezierTo(mastX + w * 0.28f, h * 0.52f, mastX + w * 0.26f, deckY - 6f)
+            lineTo(mastX + 2f, deckY - 4f)
+            close()
+        }
+        drawPath(sailStripe, c.accent.copy(alpha = 0.28f))
+        drawPath(sail, ink, style = Stroke(width = 2.dp.toPx(), join = StrokeJoin.Round))
+
+        // Jib sail
+        val jib = Path().apply {
+            moveTo(mastX - 2f, h * 0.24f)
+            quadraticBezierTo(mastX - w * 0.22f, h * 0.46f, w * 0.14f, deckY - 4f)
+            lineTo(mastX - 2f, deckY - 4f)
+            close()
+        }
+        drawPath(jib, Color(0xFFEDE8DC))
+        drawPath(jib, ink, style = Stroke(width = 1.8.dp.toPx(), join = StrokeJoin.Round))
+
+        // ---- Bucket behind the cat (aft/right side of deck) ----
+        val bx = w * 0.72f
+        val by = deckY - 16.dp.toPx()
+        val bw = 20.dp.toPx()
+        val bh = 18.dp.toPx()
+        // Bucket handle
+        drawArc(
+            color = Color(0xFFD5DCE2),
+            startAngle = 180f,
+            sweepAngle = 180f,
+            useCenter = false,
+            topLeft = Offset(bx, by - 7.dp.toPx()),
+            size = Size(bw, 14.dp.toPx()),
+            style = Stroke(width = 1.8.dp.toPx())
+        )
+        // Bucket body
+        val bucket = Path().apply {
+            moveTo(bx, by)
+            lineTo(bx + bw, by)
+            lineTo(bx + bw * 0.84f, by + bh)
+            lineTo(bx + bw * 0.16f, by + bh)
+            close()
+        }
+        drawPath(bucket, Color(0xFF9EB0BE))
+        drawRect(
+            color = Color(0xFFBDCAD4),
+            topLeft = Offset(bx - 1.dp.toPx(), by - 1.dp.toPx()),
+            size = Size(bw + 2.dp.toPx(), 4.dp.toPx()),
+        )
+        // Tiny fish tail poking out of bucket
+        drawCircle(c.gold, radius = 3.dp.toPx(), center = Offset(bx + bw * 0.55f, by - 1.dp.toPx()))
+        drawPath(bucket, ink, style = Stroke(width = 1.8.dp.toPx(), join = StrokeJoin.Round))
+
+        // ---- Bigger, more detailed cartoon cat ----
+        val catX = w * 0.42f
+        val catY = deckY - 18.dp.toPx() + sin(bobPhase * 1.2f) * 1.2.dp.toPx()
+        val catOrange = Color(0xFFF39C4A)
+        val catCream = Color(0xFFFFEED9)
+        val catStripe = Color(0xFFD2762B)
+
+        // Torso + sailor scarf
+        drawRoundRect(
+            color = catOrange,
+            topLeft = Offset(catX - 15.dp.toPx(), catY + 2.dp.toPx()),
+            size = Size(30.dp.toPx(), 22.dp.toPx()),
+            cornerRadius = CornerRadius(11.dp.toPx(), 11.dp.toPx())
+        )
+        drawRoundRect(
+            color = catCream,
+            topLeft = Offset(catX - 7.dp.toPx(), catY + 7.dp.toPx()),
+            size = Size(14.dp.toPx(), 15.dp.toPx()),
+            cornerRadius = CornerRadius(7.dp.toPx(), 7.dp.toPx())
+        )
+        drawRoundRect(
+            color = c.accent,
+            topLeft = Offset(catX - 13.dp.toPx(), catY + 3.dp.toPx()),
+            size = Size(26.dp.toPx(), 6.dp.toPx()),
+            cornerRadius = CornerRadius(3.dp.toPx(), 3.dp.toPx())
+        )
+
+        // Ears
+        val leftEar = Path().apply {
+            moveTo(catX - 14.dp.toPx(), catY - 4.dp.toPx())
+            lineTo(catX - 17.dp.toPx(), catY - 20.dp.toPx())
+            lineTo(catX - 3.dp.toPx(), catY - 12.dp.toPx())
+            close()
+        }
+        val rightEar = Path().apply {
+            moveTo(catX + 14.dp.toPx(), catY - 4.dp.toPx())
+            lineTo(catX + 17.dp.toPx(), catY - 20.dp.toPx())
+            lineTo(catX + 3.dp.toPx(), catY - 12.dp.toPx())
+            close()
+        }
+        drawPath(leftEar, catOrange)
+        drawPath(rightEar, catOrange)
+        drawPath(leftEar, ink, style = Stroke(width = 1.8.dp.toPx(), join = StrokeJoin.Round))
+        drawPath(rightEar, ink, style = Stroke(width = 1.8.dp.toPx(), join = StrokeJoin.Round))
+
+        // Head
+        drawOval(
+            color = catOrange,
+            topLeft = Offset(catX - 18.dp.toPx(), catY - 15.dp.toPx()),
+            size = Size(36.dp.toPx(), 27.dp.toPx())
+        )
+        // Forehead tabby stripes
+        for (dx in listOf(-4.5.dp.toPx(), 0f, 4.5.dp.toPx())) {
+            drawLine(catStripe, Offset(catX + dx, catY - 14.dp.toPx()), Offset(catX + dx, catY - 8.dp.toPx()), strokeWidth = 2.dp.toPx(), cap = StrokeCap.Round)
+        }
+        drawOval(
+            color = ink,
+            topLeft = Offset(catX - 18.dp.toPx(), catY - 15.dp.toPx()),
+            size = Size(36.dp.toPx(), 27.dp.toPx()),
+            style = Stroke(width = 1.8.dp.toPx())
+        )
+
+        // Eyes + catchlights
+        drawCircle(Color.White, radius = 4.2.dp.toPx(), center = Offset(catX - 6.5.dp.toPx(), catY - 2.dp.toPx()))
+        drawCircle(Color.White, radius = 4.2.dp.toPx(), center = Offset(catX + 6.5.dp.toPx(), catY - 2.dp.toPx()))
+        drawCircle(ink, radius = 2.5.dp.toPx(), center = Offset(catX - 6.dp.toPx(), catY - 2.dp.toPx()))
+        drawCircle(ink, radius = 2.5.dp.toPx(), center = Offset(catX + 6.dp.toPx(), catY - 2.dp.toPx()))
+        drawCircle(Color.White, radius = 1.dp.toPx(), center = Offset(catX - 5.2.dp.toPx(), catY - 3.dp.toPx()))
+        drawCircle(Color.White, radius = 1.dp.toPx(), center = Offset(catX + 6.8.dp.toPx(), catY - 3.dp.toPx()))
+
+        // Nose & mouth
+        drawCircle(Color(0xFFFF9AA2), radius = 2.2.dp.toPx(), center = Offset(catX, catY + 2.5.dp.toPx()))
+        drawArc(ink, 0f, 180f, false, Offset(catX - 5.dp.toPx(), catY + 2.5.dp.toPx()), Size(5.dp.toPx(), 4.dp.toPx()), style = Stroke(1.4.dp.toPx()))
+        drawArc(ink, 0f, 180f, false, Offset(catX, catY + 2.5.dp.toPx()), Size(5.dp.toPx(), 4.dp.toPx()), style = Stroke(1.4.dp.toPx()))
+
+        // Paws resting on gunwale
+        drawCircle(catCream, radius = 4.5.dp.toPx(), center = Offset(catX - 10.dp.toPx(), deckY - 1.dp.toPx()))
+        drawCircle(catCream, radius = 4.5.dp.toPx(), center = Offset(catX + 10.dp.toPx(), deckY - 1.dp.toPx()))
+
+        // ---- Detailed boat hull ----
+        val hull = Path().apply {
+            moveTo(w * 0.08f, deckY)
+            lineTo(w * 0.94f, deckY)
+            quadraticBezierTo(w * 0.88f, h * 0.94f, w * 0.72f, h * 0.96f)
+            lineTo(w * 0.28f, h * 0.96f)
+            quadraticBezierTo(w * 0.14f, h * 0.92f, w * 0.08f, deckY)
+            close()
+        }
+        drawPath(hull, woodMid)
+
+        // Lower shaded hull band
+        val hullShade = Path().apply {
+            moveTo(w * 0.14f, deckY + 13.dp.toPx())
+            lineTo(w * 0.89f, deckY + 13.dp.toPx())
+            quadraticBezierTo(w * 0.85f, h * 0.94f, w * 0.72f, h * 0.96f)
+            lineTo(w * 0.28f, h * 0.96f)
+            quadraticBezierTo(w * 0.18f, h * 0.92f, w * 0.14f, deckY + 13.dp.toPx())
+            close()
+        }
+        drawPath(hullShade, woodDark.copy(alpha = 0.65f))
+
+        // Plank lines
+        drawLine(woodDark, Offset(w * 0.12f, deckY + 7.dp.toPx()), Offset(w * 0.91f, deckY + 7.dp.toPx()), strokeWidth = 1.6.dp.toPx())
+        drawLine(woodDark, Offset(w * 0.17f, deckY + 16.dp.toPx()), Offset(w * 0.87f, deckY + 16.dp.toPx()), strokeWidth = 1.6.dp.toPx())
+
+        // Gunwale trim
+        drawRoundRect(
+            color = woodLight,
+            topLeft = Offset(w * 0.06f, deckY - 3.dp.toPx()),
+            size = Size(w * 0.90f, 6.dp.toPx()),
+            cornerRadius = CornerRadius(4.dp.toPx(), 4.dp.toPx())
+        )
+        drawPath(hull, ink, style = Stroke(width = 2.2.dp.toPx(), join = StrokeJoin.Round))
     }
 
     @Composable
