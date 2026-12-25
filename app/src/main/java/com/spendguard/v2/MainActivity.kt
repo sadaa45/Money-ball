@@ -513,12 +513,7 @@ class MainActivity : ComponentActivity() {
                 drawPxRect(center.x - px * 1.5f, center.y - px * 1.5f, px * 3, px * 3, needleColor, px)
             }
             Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Spacer(Modifier.height(42.dp))
-                Text(
-                    "${(animatedSpent / 1000f).let { String.format(Locale.US, "%.1f", it) }}k",
-                    fontSize = 15.sp, fontWeight = FontWeight.Bold,
-                    color = if (animatedSpent >= 7000f) Color(0xFFFF3B30) else c.text
-                )
+                Spacer(Modifier.height(26.dp))
                 Text("spent", fontSize = 9.sp, color = c.sub)
             }
         }
