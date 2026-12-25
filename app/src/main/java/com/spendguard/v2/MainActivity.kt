@@ -54,12 +54,12 @@ val LightPalette = Palette(
 const val MONTHLY_BUDGET = 7000L
 const val BOAT_LOOP_MS = 11500L
 
-enum class CatMood {
+enum class CrewMood {
     NORMAL,
     THREAT,
     SAVINGS_FLEX_GUN,
     SAVINGS_THROW_GUN,
-    SAVINGS_THUMBS_UP
+    SAVINGS_FINISH
 }
 
 enum class PendingReaction {
@@ -84,6 +84,7 @@ class MainActivity : ComponentActivity() {
     fun App() {
         val prefs = remember { getSharedPreferences("money", MODE_PRIVATE) }
         var dark by remember { mutableStateOf(prefs.getBoolean("dark", true)) }
+        var peppaMode by remember { mutableStateOf(prefs.getBoolean("peppaMode", false)) }
         val c = if (dark) DarkPalette else LightPalette
 
         var month by remember { mutableStateOf(prefs.getString("month", null) ?: now("yyyy-MM")) }
@@ -100,7 +101,7 @@ class MainActivity : ComponentActivity() {
             items.forEach { a.put(JSONObject().put("id", it.id).put("name", it.name)
                 .put("amount", it.amount).put("bill", it.bill).put("paid", it.paid)) }
             prefs.edit().putString("month", month).putString("items", a.toString())
-                .putLong("savings", savings).putBoolean("dark", dark).apply()
+                .putLong("savings", savings).putBoolean("dark", dark).putBoolean("peppaMode", peppaMode).apply()
         }
         LaunchedEffect(Unit) {
             if (month != now("yyyy-MM")) {
@@ -116,8 +117,17 @@ class MainActivity : ComponentActivity() {
             lightColorScheme(primary = c.accent, onPrimary = c.onAccent, background = c.bg, surface = c.card, onSurface = c.text)
         ) {
             Surface(Modifier.fillMaxSize(), color = c.bg) {
-                Screen(c, items, { items = it; save() }, savings, { savings = it; save() },
-                    dark, { dark = !dark; save() })
+                Screen(
+                    c = c,
+                    items = items,
+                    setItems = { items = it; save() },
+                    savings = savings,
+                    setSavings = { savings = it; save() },
+                    dark = dark,
+                    toggleDark = { dark = !dark; save() },
+                    peppaMode = peppaMode,
+                    togglePeppa = { peppaMode = !peppaMode; save() }
+                )
             }
         }
     }
@@ -126,7 +136,8 @@ class MainActivity : ComponentActivity() {
     fun Screen(
         c: Palette, items: List<Item>, setItems: (List<Item>) -> Unit,
         savings: Long, setSavings: (Long) -> Unit,
-        dark: Boolean, toggleDark: () -> Unit
+        dark: Boolean, toggleDark: () -> Unit,
+        peppaMode: Boolean, togglePeppa: () -> Unit
     ) {
         var tab by remember { mutableIntStateOf(0) }
         var adding by remember { mutableStateOf(false) }
@@ -137,7 +148,7 @@ class MainActivity : ComponentActivity() {
         var pendingReaction by remember { mutableStateOf(PendingReaction.NONE) }
         var activeReaction by remember { mutableStateOf(PendingReaction.NONE) }
         var reactionCycle by remember { mutableIntStateOf(0) }
-        var catMood by remember { mutableStateOf(CatMood.NORMAL) }
+        var crewMood by remember { mutableStateOf(CrewMood.NORMAL) }
         var boatCycleProgress by remember { mutableFloatStateOf(0f) }
 
         val gunThrowProgress = remember { Animatable(0f) }
@@ -159,23 +170,23 @@ class MainActivity : ComponentActivity() {
             when (activeReaction) {
                 PendingReaction.THREAT -> {
                     gunThrowProgress.snapTo(0f)
-                    catMood = CatMood.THREAT
+                    crewMood = CrewMood.THREAT
                     delay(BOAT_LOOP_MS)
-                    catMood = CatMood.NORMAL
+                    crewMood = CrewMood.NORMAL
                     activeReaction = PendingReaction.NONE
                 }
                 PendingReaction.SAVINGS -> {
                     gunThrowProgress.snapTo(0f)
-                    catMood = CatMood.SAVINGS_FLEX_GUN
+                    crewMood = CrewMood.SAVINGS_FLEX_GUN
                     delay((BOAT_LOOP_MS * 0.22f).toLong())
 
-                    catMood = CatMood.SAVINGS_THROW_GUN
+                    crewMood = CrewMood.SAVINGS_THROW_GUN
                     gunThrowProgress.animateTo(1f, tween((BOAT_LOOP_MS * 0.43f).toInt(), easing = LinearEasing))
 
-                    catMood = CatMood.SAVINGS_THUMBS_UP
+                    crewMood = CrewMood.SAVINGS_FINISH
                     delay((BOAT_LOOP_MS * 0.35f).toLong())
 
-                    catMood = CatMood.NORMAL
+                    crewMood = CrewMood.NORMAL
                     gunThrowProgress.snapTo(0f)
                     activeReaction = PendingReaction.NONE
                 }
@@ -196,7 +207,7 @@ class MainActivity : ComponentActivity() {
         Box(Modifier.fillMaxSize().systemBarsPadding()) {
             Column(Modifier.fillMaxSize()) {
 
-                // ---- Fixed header: title, theme/savings buttons, add-expense button ----
+                // ---- Fixed header: title, savings/theme/peppa buttons, add-expense button ----
                 Column(Modifier.padding(24.dp, 20.dp, 24.dp, 0.dp)) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                         Column {
@@ -211,6 +222,10 @@ class MainActivity : ComponentActivity() {
                             Surface(onClick = toggleDark, modifier = Modifier.size(40.dp),
                                 shape = CircleShape, color = c.card) {
                                 Box(contentAlignment = Alignment.Center) { Text(if (dark) "☀" else "🌙", fontSize = 18.sp) }
+                            }
+                            Surface(onClick = togglePeppa, modifier = Modifier.size(40.dp),
+                                shape = CircleShape, color = if (peppaMode) c.coral else c.card) {
+                                Box(contentAlignment = Alignment.Center) { Text(if (peppaMode) "🐱" else "🐷", fontSize = 18.sp) }
                             }
                         }
                     }
@@ -292,8 +307,9 @@ class MainActivity : ComponentActivity() {
                 // ---- Fixed footer: ocean + detailed cartoon boat ----
                 OceanScene(
                     c = c,
+                    peppaMode = peppaMode,
                     surgeSignal = surgeSignal,
-                    catMood = catMood,
+                    crewMood = crewMood,
                     gunThrowProgress = gunThrowProgress.value,
                     reactionCycle = reactionCycle,
                     onCycleProgress = { boatCycleProgress = it },
@@ -354,8 +370,9 @@ class MainActivity : ComponentActivity() {
     @Composable
     fun OceanScene(
         c: Palette,
+        peppaMode: Boolean,
         surgeSignal: Int,
-        catMood: CatMood,
+        crewMood: CrewMood,
         gunThrowProgress: Float,
         reactionCycle: Int,
         onCycleProgress: (Float) -> Unit,
@@ -387,7 +404,7 @@ class MainActivity : ComponentActivity() {
         val recoil = remember { Animatable(0f) }
         LaunchedEffect(reactionCycle) {
             if (reactionCycle == 0) return@LaunchedEffect
-            if (catMood == CatMood.THREAT || catMood == CatMood.SAVINGS_FLEX_GUN) {
+            if (crewMood == CrewMood.THREAT || crewMood == CrewMood.SAVINGS_FLEX_GUN) {
                 recoil.snapTo(1f)
                 recoil.animateTo(0f, tween(380, easing = FastOutSlowInEasing))
             }
@@ -446,17 +463,17 @@ class MainActivity : ComponentActivity() {
                 val boatY = waterLine + 4.dp.toPx() + bob - lift
                 val tilt = sin(bobPhase * 0.7f) * 3.5f + bigWave.value * 8f
 
-                // Detailed cartoon boat + bucket behind cat + bigger detailed cat
+                // Detailed cartoon boat + bucket behind crew + Cat or Peppa
                 rotate(degrees = tilt, pivot = Offset(boatX, boatY)) {
                     val boatW = 132.dp.toPx()
                     val boatH = 112.dp.toPx()
                     translate(left = boatX - boatW * 0.52f, top = boatY - boatH * 0.76f) {
-                        drawCartoonBoatScene(boatW, boatH, bobPhase, wavePhase, catMood, recoil.value, c)
+                        drawCartoonBoatScene(boatW, boatH, bobPhase, wavePhase, peppaMode, crewMood, recoil.value, c)
                     }
                 }
 
                 // Thrown gun arc & underwater to-and-fro sinking motion
-                if (catMood == CatMood.SAVINGS_THROW_GUN) {
+                if (crewMood == CrewMood.SAVINGS_THROW_GUN) {
                     val startX = boatX + 22.dp.toPx()
                     val startY = boatY - 24.dp.toPx()
                     val splashX = boatX + 74.dp.toPx()
@@ -514,7 +531,8 @@ class MainActivity : ComponentActivity() {
         h: Float,
         bobPhase: Float,
         wavePhase: Float,
-        catMood: CatMood,
+        peppaMode: Boolean,
+        crewMood: CrewMood,
         recoil: Float,
         c: Palette
     ) {
@@ -567,7 +585,7 @@ class MainActivity : ComponentActivity() {
         drawPath(jib, Color(0xFFEDE8DC))
         drawPath(jib, ink, style = Stroke(width = 1.8.dp.toPx(), join = StrokeJoin.Round))
 
-        // ---- Bucket behind the cat ----
+        // ---- Bucket behind crew ----
         val bx = w * 0.72f
         val by = deckY - 16.dp.toPx()
         val bw = 20.dp.toPx()
@@ -586,22 +604,60 @@ class MainActivity : ComponentActivity() {
         drawCircle(c.gold, radius = 3.dp.toPx(), center = Offset(bx + bw * 0.55f, by - 1.dp.toPx()))
         drawPath(bucket, ink, style = Stroke(width = 1.8.dp.toPx(), join = StrokeJoin.Round))
 
-        // ---- Bigger, extra-detailed cartoon cat ----
-        val catX = w * 0.42f - recoil * 3.dp.toPx()
-        val catY = deckY - 18.dp.toPx() + sin(bobPhase * 1.2f) * 1.2.dp.toPx()
+        // ---- Crew character: Cat (default) or Peppa Pig Mogger ----
+        val crewX = w * 0.42f - recoil * 3.dp.toPx()
+        val crewY = deckY - 18.dp.toPx() + sin(bobPhase * 1.2f) * 1.2.dp.toPx()
+
+        if (peppaMode) {
+            drawPeppaCrew(crewX, crewY, deckY, wavePhase, crewMood, recoil, ink, c)
+        } else {
+            drawCatCrew(crewX, crewY, deckY, wavePhase, crewMood, recoil, ink, c)
+        }
+
+        // ---- Detailed boat hull ----
+        val hull = Path().apply {
+            moveTo(w * 0.08f, deckY); lineTo(w * 0.94f, deckY)
+            quadraticBezierTo(w * 0.88f, h * 0.94f, w * 0.72f, h * 0.96f)
+            lineTo(w * 0.28f, h * 0.96f)
+            quadraticBezierTo(w * 0.14f, h * 0.92f, w * 0.08f, deckY); close()
+        }
+        drawPath(hull, woodMid)
+
+        val hullShade = Path().apply {
+            moveTo(w * 0.14f, deckY + 13.dp.toPx()); lineTo(w * 0.89f, deckY + 13.dp.toPx())
+            quadraticBezierTo(w * 0.85f, h * 0.94f, w * 0.72f, h * 0.96f)
+            lineTo(w * 0.28f, h * 0.96f)
+            quadraticBezierTo(w * 0.18f, h * 0.92f, w * 0.14f, deckY + 13.dp.toPx()); close()
+        }
+        drawPath(hullShade, woodDark.copy(alpha = 0.65f))
+
+        drawLine(woodDark, Offset(w * 0.12f, deckY + 7.dp.toPx()), Offset(w * 0.91f, deckY + 7.dp.toPx()), strokeWidth = 1.6.dp.toPx())
+        drawLine(woodDark, Offset(w * 0.17f, deckY + 16.dp.toPx()), Offset(w * 0.87f, deckY + 16.dp.toPx()), strokeWidth = 1.6.dp.toPx())
+
+        drawRoundRect(woodLight, Offset(w * 0.06f, deckY - 3.dp.toPx()), Size(w * 0.90f, 6.dp.toPx()), CornerRadius(4.dp.toPx(), 4.dp.toPx()))
+        drawPath(hull, ink, style = Stroke(2.2.dp.toPx(), join = StrokeJoin.Round))
+    }
+
+    private fun DrawScope.drawCatCrew(
+        catX: Float,
+        catY: Float,
+        deckY: Float,
+        wavePhase: Float,
+        crewMood: CrewMood,
+        recoil: Float,
+        ink: Color,
+        c: Palette
+    ) {
         val catOrange = Color(0xFFF39C4A)
         val catCream = Color(0xFFFFEED9)
         val catStripe = Color(0xFFD2762B)
         val innerEar = Color(0xFFFFB5B8)
 
-        // Tail wagging behind the cat
+        // Tail wagging
         val tailWag = sin(wavePhase * 2.2f) * 5.dp.toPx()
         val tail = Path().apply {
             moveTo(catX - 13.dp.toPx(), catY + 18.dp.toPx())
-            quadraticBezierTo(
-                catX - 28.dp.toPx(), catY + 16.dp.toPx() + tailWag,
-                catX - 24.dp.toPx(), catY + 2.dp.toPx() + tailWag
-            )
+            quadraticBezierTo(catX - 28.dp.toPx(), catY + 16.dp.toPx() + tailWag, catX - 24.dp.toPx(), catY + 2.dp.toPx() + tailWag)
         }
         drawPath(tail, ink, style = Stroke(width = 7.dp.toPx(), cap = StrokeCap.Round))
         drawPath(tail, catOrange, style = Stroke(width = 4.2.dp.toPx(), cap = StrokeCap.Round))
@@ -631,7 +687,7 @@ class MainActivity : ComponentActivity() {
         drawPath(leftEar, ink, style = Stroke(1.8.dp.toPx(), join = StrokeJoin.Round))
         drawPath(rightEar, ink, style = Stroke(1.8.dp.toPx(), join = StrokeJoin.Round))
 
-        // Head, cheek tufts & tabby stripes
+        // Head & stripes
         drawOval(catOrange, Offset(catX - 18.dp.toPx(), catY - 15.dp.toPx()), Size(36.dp.toPx(), 27.dp.toPx()))
         drawOval(catCream, Offset(catX - 10.dp.toPx(), catY - 1.dp.toPx()), Size(20.dp.toPx(), 12.dp.toPx()))
         for (dx in listOf(-5.dp.toPx(), 0f, 5.dp.toPx())) {
@@ -639,18 +695,16 @@ class MainActivity : ComponentActivity() {
         }
         drawOval(ink, Offset(catX - 18.dp.toPx(), catY - 15.dp.toPx()), Size(36.dp.toPx(), 27.dp.toPx()), style = Stroke(1.8.dp.toPx()))
 
-        // Rosy cheeks
+        // Rosy cheeks & whiskers
         drawCircle(Color(0xFFFF8E9E).copy(alpha = 0.45f), radius = 3.2.dp.toPx(), center = Offset(catX - 12.dp.toPx(), catY + 3.dp.toPx()))
         drawCircle(Color(0xFFFF8E9E).copy(alpha = 0.45f), radius = 3.2.dp.toPx(), center = Offset(catX + 12.dp.toPx(), catY + 3.dp.toPx()))
-
-        // Whiskers
         for (dir in listOf(-1f, 1f)) {
             drawLine(ink, Offset(catX + dir * 13.dp.toPx(), catY + 1.dp.toPx()), Offset(catX + dir * 23.dp.toPx(), catY - 1.dp.toPx()), strokeWidth = 1.3.dp.toPx(), cap = StrokeCap.Round)
             drawLine(ink, Offset(catX + dir * 13.dp.toPx(), catY + 4.dp.toPx()), Offset(catX + dir * 22.dp.toPx(), catY + 5.dp.toPx()), strokeWidth = 1.3.dp.toPx(), cap = StrokeCap.Round)
         }
 
         // Eyes
-        if (catMood == CatMood.SAVINGS_THUMBS_UP) {
+        if (crewMood == CrewMood.SAVINGS_FINISH) {
             drawArc(ink, 180f, 180f, false, Offset(catX - 10.dp.toPx(), catY - 4.dp.toPx()), Size(7.dp.toPx(), 6.dp.toPx()), style = Stroke(2.dp.toPx(), cap = StrokeCap.Round))
             drawArc(ink, 180f, 180f, false, Offset(catX + 3.dp.toPx(), catY - 4.dp.toPx()), Size(7.dp.toPx(), 6.dp.toPx()), style = Stroke(2.dp.toPx(), cap = StrokeCap.Round))
         } else {
@@ -660,7 +714,7 @@ class MainActivity : ComponentActivity() {
             drawCircle(ink, radius = 2.5.dp.toPx(), center = Offset(catX + 6.dp.toPx(), catY - 2.dp.toPx()))
             drawCircle(Color.White, radius = 1.1.dp.toPx(), center = Offset(catX - 5.2.dp.toPx(), catY - 3.dp.toPx()))
             drawCircle(Color.White, radius = 1.1.dp.toPx(), center = Offset(catX + 6.8.dp.toPx(), catY - 3.dp.toPx()))
-            if (catMood == CatMood.THREAT || catMood == CatMood.SAVINGS_FLEX_GUN) {
+            if (crewMood == CrewMood.THREAT || crewMood == CrewMood.SAVINGS_FLEX_GUN) {
                 drawLine(ink, Offset(catX - 11.dp.toPx(), catY - 7.dp.toPx()), Offset(catX - 2.dp.toPx(), catY - 4.dp.toPx()), strokeWidth = 2.2.dp.toPx(), cap = StrokeCap.Round)
                 drawLine(ink, Offset(catX + 11.dp.toPx(), catY - 7.dp.toPx()), Offset(catX + 2.dp.toPx(), catY - 4.dp.toPx()), strokeWidth = 2.2.dp.toPx(), cap = StrokeCap.Round)
             }
@@ -668,7 +722,7 @@ class MainActivity : ComponentActivity() {
 
         // Nose & mouth
         drawCircle(Color(0xFFFF9AA2), radius = 2.2.dp.toPx(), center = Offset(catX, catY + 2.5.dp.toPx()))
-        if (catMood == CatMood.THREAT) {
+        if (crewMood == CrewMood.THREAT) {
             drawLine(ink, Offset(catX - 4.dp.toPx(), catY + 6.5.dp.toPx()), Offset(catX + 4.dp.toPx(), catY + 6.5.dp.toPx()), strokeWidth = 1.8.dp.toPx(), cap = StrokeCap.Round)
         } else {
             drawArc(ink, 0f, 180f, false, Offset(catX - 5.dp.toPx(), catY + 2.5.dp.toPx()), Size(5.dp.toPx(), 4.dp.toPx()), style = Stroke(1.4.dp.toPx()))
@@ -676,28 +730,28 @@ class MainActivity : ComponentActivity() {
         }
 
         // Paws / Reaction props
-        when (catMood) {
-            CatMood.NORMAL -> {
+        when (crewMood) {
+            CrewMood.NORMAL -> {
                 drawCircle(catCream, radius = 4.5.dp.toPx(), center = Offset(catX - 10.dp.toPx(), deckY - 1.dp.toPx()))
                 drawCircle(catCream, radius = 4.5.dp.toPx(), center = Offset(catX + 10.dp.toPx(), deckY - 1.dp.toPx()))
                 drawCircle(ink, radius = 4.5.dp.toPx(), center = Offset(catX - 10.dp.toPx(), deckY - 1.dp.toPx()), style = Stroke(1.4.dp.toPx()))
                 drawCircle(ink, radius = 4.5.dp.toPx(), center = Offset(catX + 10.dp.toPx(), deckY - 1.dp.toPx()), style = Stroke(1.4.dp.toPx()))
             }
-            CatMood.THREAT -> {
+            CrewMood.THREAT -> {
                 drawCircle(catCream, radius = 4.5.dp.toPx(), center = Offset(catX - 10.dp.toPx(), deckY - 1.dp.toPx()))
                 drawCartoonPistol(origin = Offset(catX + 12.dp.toPx(), catY + 8.dp.toPx()), angleDeg = -8f - recoil * 12f, ink = ink)
                 drawCircle(catCream, radius = 4.5.dp.toPx(), center = Offset(catX + 13.dp.toPx(), catY + 9.dp.toPx()))
             }
-            CatMood.SAVINGS_FLEX_GUN -> {
+            CrewMood.SAVINGS_FLEX_GUN -> {
                 drawCartoonPistol(origin = Offset(catX + 13.dp.toPx(), catY + 2.dp.toPx()), angleDeg = -58f - recoil * 14f, ink = ink)
                 drawCircle(catCream, radius = 4.5.dp.toPx(), center = Offset(catX + 13.dp.toPx(), catY + 5.dp.toPx()))
                 drawCircle(catCream, radius = 4.5.dp.toPx(), center = Offset(catX - 11.dp.toPx(), catY + 4.dp.toPx()))
             }
-            CatMood.SAVINGS_THROW_GUN -> {
+            CrewMood.SAVINGS_THROW_GUN -> {
                 drawCircle(catCream, radius = 4.5.dp.toPx(), center = Offset(catX - 10.dp.toPx(), deckY - 1.dp.toPx()))
                 drawCircle(catCream, radius = 4.5.dp.toPx(), center = Offset(catX + 14.dp.toPx(), catY + 2.dp.toPx()))
             }
-            CatMood.SAVINGS_THUMBS_UP -> {
+            CrewMood.SAVINGS_FINISH -> {
                 drawCircle(catCream, radius = 4.5.dp.toPx(), center = Offset(catX - 10.dp.toPx(), deckY - 1.dp.toPx()))
                 val px = catX + 14.dp.toPx()
                 val py = catY + 4.dp.toPx()
@@ -706,29 +760,121 @@ class MainActivity : ComponentActivity() {
                 drawRoundRect(ink, Offset(px - 4.dp.toPx(), py - 4.dp.toPx()), Size(10.dp.toPx(), 9.dp.toPx()), CornerRadius(3.dp.toPx(), 3.dp.toPx()), style = Stroke(1.6.dp.toPx()))
             }
         }
+    }
 
-        // ---- Detailed boat hull ----
-        val hull = Path().apply {
-            moveTo(w * 0.08f, deckY); lineTo(w * 0.94f, deckY)
-            quadraticBezierTo(w * 0.88f, h * 0.94f, w * 0.72f, h * 0.96f)
-            lineTo(w * 0.28f, h * 0.96f)
-            quadraticBezierTo(w * 0.14f, h * 0.92f, w * 0.08f, deckY); close()
+    private fun DrawScope.drawPeppaCrew(
+        pigX: Float,
+        pigY: Float,
+        deckY: Float,
+        wavePhase: Float,
+        crewMood: CrewMood,
+        recoil: Float,
+        ink: Color,
+        c: Palette
+    ) {
+        val isChad = crewMood == CrewMood.SAVINGS_FINISH
+        val pigPink = if (isChad) Color(0xFFF29BB2) else Color(0xFFFFB5C5)
+        val pigShade = if (isChad) Color(0xFFD9728F) else Color(0xFFE58CA3)
+        val cheekRose = Color(0xFFFF7A9A)
+
+        // Curly tail
+        val tailCurl = Path().apply {
+            moveTo(pigX - 14.dp.toPx(), pigY + 17.dp.toPx())
+            quadraticBezierTo(pigX - 25.dp.toPx(), pigY + 12.dp.toPx() + sin(wavePhase * 2f) * 3.dp.toPx(),
+                pigX - 21.dp.toPx(), pigY + 6.dp.toPx())
         }
-        drawPath(hull, woodMid)
+        drawPath(tailCurl, ink, style = Stroke(width = 2.4.dp.toPx(), cap = StrokeCap.Round))
 
-        val hullShade = Path().apply {
-            moveTo(w * 0.14f, deckY + 13.dp.toPx()); lineTo(w * 0.89f, deckY + 13.dp.toPx())
-            quadraticBezierTo(w * 0.85f, h * 0.94f, w * 0.72f, h * 0.96f)
-            lineTo(w * 0.28f, h * 0.96f)
-            quadraticBezierTo(w * 0.18f, h * 0.92f, w * 0.14f, deckY + 13.dp.toPx()); close()
+        // Torso + sailor collar
+        val torsoW = if (isChad) 34.dp.toPx() else 28.dp.toPx()
+        drawRoundRect(pigPink, Offset(pigX - torsoW * 0.5f, pigY + 2.dp.toPx()), Size(torsoW, 22.dp.toPx()), CornerRadius(11.dp.toPx(), 11.dp.toPx()))
+        drawRoundRect(c.coral, Offset(pigX - torsoW * 0.44f, pigY + 3.dp.toPx()), Size(torsoW * 0.88f, 6.dp.toPx()), CornerRadius(3.dp.toPx(), 3.dp.toPx()))
+        drawRoundRect(ink, Offset(pigX - torsoW * 0.5f, pigY + 2.dp.toPx()), Size(torsoW, 22.dp.toPx()), CornerRadius(11.dp.toPx(), 11.dp.toPx()), style = Stroke(1.6.dp.toPx()))
+
+        // Ears
+        drawOval(pigPink, Offset(pigX - 15.dp.toPx(), pigY - 22.dp.toPx()), Size(8.dp.toPx(), 13.dp.toPx()))
+        drawOval(pigPink, Offset(pigX - 2.dp.toPx(), pigY - 23.dp.toPx()), Size(8.dp.toPx(), 13.dp.toPx()))
+        drawOval(ink, Offset(pigX - 15.dp.toPx(), pigY - 22.dp.toPx()), Size(8.dp.toPx(), 13.dp.toPx()), style = Stroke(1.6.dp.toPx()))
+        drawOval(ink, Offset(pigX - 2.dp.toPx(), pigY - 23.dp.toPx()), Size(8.dp.toPx(), 13.dp.toPx()), style = Stroke(1.6.dp.toPx()))
+
+        if (isChad) {
+            // Chiseled Chad Peppa head + sharp jawline mog
+            val chadHead = Path().apply {
+                moveTo(pigX - 17.dp.toPx(), pigY - 12.dp.toPx())
+                lineTo(pigX + 13.dp.toPx(), pigY - 13.dp.toPx())
+                lineTo(pigX + 27.dp.toPx(), pigY - 4.dp.toPx())
+                lineTo(pigX + 21.dp.toPx(), pigY + 4.dp.toPx())
+                lineTo(pigX + 14.dp.toPx(), pigY + 15.dp.toPx())
+                lineTo(pigX - 4.dp.toPx(), pigY + 14.dp.toPx())
+                lineTo(pigX - 18.dp.toPx(), pigY + 4.dp.toPx())
+                close()
+            }
+            drawPath(chadHead, pigPink)
+            drawLine(pigShade, Offset(pigX + 20.dp.toPx(), pigY + 3.dp.toPx()), Offset(pigX + 14.dp.toPx(), pigY + 14.dp.toPx()), strokeWidth = 3.dp.toPx(), cap = StrokeCap.Round)
+            drawPath(chadHead, ink, style = Stroke(width = 2.dp.toPx(), join = StrokeJoin.Round))
+
+            drawLine(ink, Offset(pigX - 11.dp.toPx(), pigY - 6.dp.toPx()), Offset(pigX - 1.dp.toPx(), pigY - 3.dp.toPx()), strokeWidth = 2.6.dp.toPx(), cap = StrokeCap.Round)
+            drawLine(ink, Offset(pigX + 2.dp.toPx(), pigY - 3.dp.toPx()), Offset(pigX + 12.dp.toPx(), pigY - 6.dp.toPx()), strokeWidth = 2.6.dp.toPx(), cap = StrokeCap.Round)
+            drawOval(ink, Offset(pigX - 10.dp.toPx(), pigY - 3.dp.toPx()), Size(7.dp.toPx(), 3.2.dp.toPx()))
+            drawOval(ink, Offset(pigX + 3.dp.toPx(), pigY - 3.dp.toPx()), Size(7.dp.toPx(), 3.2.dp.toPx()))
+
+            drawCircle(ink, radius = 1.6.dp.toPx(), center = Offset(pigX + 20.dp.toPx(), pigY - 1.dp.toPx()))
+            drawCircle(ink, radius = 1.6.dp.toPx(), center = Offset(pigX + 24.dp.toPx(), pigY - 1.dp.toPx()))
+
+            val sparkle = Color(0xFFFFF3B0)
+            drawCircle(sparkle, radius = 2.4.dp.toPx(), center = Offset(pigX + 28.dp.toPx(), pigY - 16.dp.toPx()))
+            drawCircle(sparkle, radius = 1.8.dp.toPx(), center = Offset(pigX - 24.dp.toPx(), pigY - 10.dp.toPx()))
+        } else {
+            drawOval(pigPink, Offset(pigX - 16.dp.toPx(), pigY - 14.dp.toPx()), Size(32.dp.toPx(), 25.dp.toPx()))
+            drawRoundRect(pigPink, Offset(pigX + 8.dp.toPx(), pigY - 9.dp.toPx()), Size(18.dp.toPx(), 12.dp.toPx()), CornerRadius(6.dp.toPx(), 6.dp.toPx()))
+            drawOval(pigPink, Offset(pigX - 16.dp.toPx(), pigY - 14.dp.toPx()), Size(32.dp.toPx(), 25.dp.toPx()))
+            drawOval(ink, Offset(pigX - 16.dp.toPx(), pigY - 14.dp.toPx()), Size(32.dp.toPx(), 25.dp.toPx()), style = Stroke(1.8.dp.toPx()))
+            drawRoundRect(ink, Offset(pigX + 8.dp.toPx(), pigY - 9.dp.toPx()), Size(18.dp.toPx(), 12.dp.toPx()), CornerRadius(6.dp.toPx(), 6.dp.toPx()), style = Stroke(1.8.dp.toPx()))
+
+            drawCircle(pigShade, radius = 1.7.dp.toPx(), center = Offset(pigX + 19.dp.toPx(), pigY - 3.dp.toPx()))
+            drawCircle(pigShade, radius = 1.7.dp.toPx(), center = Offset(pigX + 23.dp.toPx(), pigY - 3.dp.toPx()))
+            drawCircle(cheekRose.copy(alpha = 0.55f), radius = 3.5.dp.toPx(), center = Offset(pigX - 6.dp.toPx(), pigY + 4.dp.toPx()))
+
+            drawCircle(Color.White, radius = 3.8.dp.toPx(), center = Offset(pigX - 5.dp.toPx(), pigY - 5.dp.toPx()))
+            drawCircle(Color.White, radius = 3.8.dp.toPx(), center = Offset(pigX + 6.dp.toPx(), pigY - 5.dp.toPx()))
+            drawCircle(ink, radius = 2.1.dp.toPx(), center = Offset(pigX - 4.5.dp.toPx(), pigY - 5.dp.toPx()))
+            drawCircle(ink, radius = 2.1.dp.toPx(), center = Offset(pigX + 6.5.dp.toPx(), pigY - 5.dp.toPx()))
+
+            if (crewMood == CrewMood.THREAT || crewMood == CrewMood.SAVINGS_FLEX_GUN) {
+                drawLine(ink, Offset(pigX - 10.dp.toPx(), pigY - 10.dp.toPx()), Offset(pigX - 1.dp.toPx(), pigY - 7.dp.toPx()), strokeWidth = 2.2.dp.toPx(), cap = StrokeCap.Round)
+                drawLine(ink, Offset(pigX + 11.dp.toPx(), pigY - 10.dp.toPx()), Offset(pigX + 2.dp.toPx(), pigY - 7.dp.toPx()), strokeWidth = 2.2.dp.toPx(), cap = StrokeCap.Round)
+            }
+
+            if (crewMood == CrewMood.THREAT) {
+                drawLine(ink, Offset(pigX - 6.dp.toPx(), pigY + 7.dp.toPx()), Offset(pigX + 5.dp.toPx(), pigY + 7.dp.toPx()), strokeWidth = 1.8.dp.toPx(), cap = StrokeCap.Round)
+            } else {
+                drawArc(ink, 0f, 180f, false, Offset(pigX - 7.dp.toPx(), pigY + 4.dp.toPx()), Size(13.dp.toPx(), 6.dp.toPx()), style = Stroke(1.8.dp.toPx(), cap = StrokeCap.Round))
+            }
         }
-        drawPath(hullShade, woodDark.copy(alpha = 0.65f))
 
-        drawLine(woodDark, Offset(w * 0.12f, deckY + 7.dp.toPx()), Offset(w * 0.91f, deckY + 7.dp.toPx()), strokeWidth = 1.6.dp.toPx())
-        drawLine(woodDark, Offset(w * 0.17f, deckY + 16.dp.toPx()), Offset(w * 0.87f, deckY + 16.dp.toPx()), strokeWidth = 1.6.dp.toPx())
-
-        drawRoundRect(woodLight, Offset(w * 0.06f, deckY - 3.dp.toPx()), Size(w * 0.90f, 6.dp.toPx()), CornerRadius(4.dp.toPx(), 4.dp.toPx()))
-        drawPath(hull, ink, style = Stroke(2.2.dp.toPx(), join = StrokeJoin.Round))
+        // Trotters / Gun props
+        when (crewMood) {
+            CrewMood.NORMAL, CrewMood.SAVINGS_FINISH -> {
+                drawCircle(pigPink, radius = 4.2.dp.toPx(), center = Offset(pigX - 9.dp.toPx(), deckY - 1.dp.toPx()))
+                drawCircle(pigPink, radius = 4.2.dp.toPx(), center = Offset(pigX + 9.dp.toPx(), deckY - 1.dp.toPx()))
+                drawCircle(ink, radius = 4.2.dp.toPx(), center = Offset(pigX - 9.dp.toPx(), deckY - 1.dp.toPx()), style = Stroke(1.4.dp.toPx()))
+                drawCircle(ink, radius = 4.2.dp.toPx(), center = Offset(pigX + 9.dp.toPx(), deckY - 1.dp.toPx()), style = Stroke(1.4.dp.toPx()))
+            }
+            CrewMood.THREAT -> {
+                drawCircle(pigPink, radius = 4.2.dp.toPx(), center = Offset(pigX - 9.dp.toPx(), deckY - 1.dp.toPx()))
+                drawCartoonPistol(origin = Offset(pigX + 12.dp.toPx(), pigY + 8.dp.toPx()), angleDeg = -8f - recoil * 12f, ink = ink)
+                drawCircle(pigPink, radius = 4.2.dp.toPx(), center = Offset(pigX + 13.dp.toPx(), pigY + 9.dp.toPx()))
+            }
+            CrewMood.SAVINGS_FLEX_GUN -> {
+                drawCartoonPistol(origin = Offset(pigX + 13.dp.toPx(), pigY + 2.dp.toPx()), angleDeg = -58f - recoil * 14f, ink = ink)
+                drawCircle(pigPink, radius = 4.2.dp.toPx(), center = Offset(pigX + 13.dp.toPx(), pigY + 5.dp.toPx()))
+                drawCircle(pigPink, radius = 4.2.dp.toPx(), center = Offset(pigX - 10.dp.toPx(), pigY + 4.dp.toPx()))
+            }
+            CrewMood.SAVINGS_THROW_GUN -> {
+                drawCircle(pigPink, radius = 4.2.dp.toPx(), center = Offset(pigX - 9.dp.toPx(), deckY - 1.dp.toPx()))
+                drawCircle(pigPink, radius = 4.2.dp.toPx(), center = Offset(pigX + 14.dp.toPx(), pigY + 2.dp.toPx()))
+            }
+        }
     }
 
     private fun DrawScope.drawCartoonPistol(origin: Offset, angleDeg: Float, ink: Color) {
