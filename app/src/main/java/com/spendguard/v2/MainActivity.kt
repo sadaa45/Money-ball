@@ -137,10 +137,11 @@ class MainActivity : ComponentActivity() {
         var budget by remember { mutableLongStateOf(prefs.getLong("budget", MONTHLY_BUDGET)) }
         var savings by remember { mutableLongStateOf(prefs.getLong("savings", 0)) }
         var items by remember {
-            val a = JSONArray(prefs.getString("items", "[]"))
+            val raw = prefs.getString("items", "[]") ?: "[]"
+            val a = try { JSONArray(raw) } catch (_: Exception) { JSONArray() }
             mutableStateOf(List(a.length()) { i ->
                 val o = a.getJSONObject(i)
-                Item(o.getLong("id"), o.getString("name"), o.getLong("amount"), o.getBoolean("bill"), o.getBoolean("paid"))
+                Item(o.getLong("id"), o.getString("name"), o.getLong("amount"), o.getBoolean("bill"), o.optBoolean("paid", false))
             })
         }
         fun save() {
@@ -152,11 +153,12 @@ class MainActivity : ComponentActivity() {
                 .putBoolean("dark", dark).putInt("carIndex", carIndex).apply()
         }
         LaunchedEffect(Unit) {
-            if (month != now("yyyy-MM")) {
-                month = now("yyyy-MM")
+            val currentMonth = now("yyyy-MM")
+            if (month != currentMonth) {
+                month = currentMonth
                 items = items.filter { it.bill }.map { it.copy(paid = false) }
+                save()
             }
-            save()
         }
 
         MaterialTheme(colorScheme = if (dark)
@@ -249,7 +251,6 @@ class MainActivity : ComponentActivity() {
         val cal = Calendar.getInstance()
         val totalDays = cal.getActualMaximum(Calendar.DAY_OF_MONTH)
         val daysLeft = totalDays - cal.get(Calendar.DAY_OF_MONTH) + 1
-        val fraction = if (budget > 0L) (free.toFloat() / budget.toFloat()).coerceIn(0f, 1f) else 0f
 
         // ---- Scroll-driven reveal ----
         val listState = rememberLazyListState()
@@ -278,7 +279,7 @@ class MainActivity : ComponentActivity() {
                                     color = c.accent, modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp))
                             }
                             Text(now("MMMM yyyy"), fontSize = 13.sp, color = c.sub)
-                            Text("SpendGuard", fontWeight = FontWeight.SemiBold, fontSize = 15.sp, color = c.text)
+                            Text("Money Meter", fontWeight = FontWeight.SemiBold, fontSize = 15.sp, color = c.text)
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                             PopSurface(onClick = { savingsOpen = true }, modifier = Modifier.size(40.dp),
@@ -312,7 +313,7 @@ class MainActivity : ComponentActivity() {
                     }
                 }
 
-                // ---- Scrollable middle (fades in from behind as you scroll) ----
+                // ---- Scrollable middle ----
                 LazyColumn(
                     modifier = Modifier.weight(1f),
                     state = listState,
@@ -324,13 +325,17 @@ class MainActivity : ComponentActivity() {
                             alpha = contentReveal
                             translationY = (1f - contentReveal) * 36.dp.toPx()
                         }) {
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
-                                Thermometer(fraction, c, Modifier.width(64.dp))
+                            Row(
+                                Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(16.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                PixelRpmGauge(spent = spent, c = c)
                                 Column(Modifier.weight(1f).height(200.dp), verticalArrangement = Arrangement.SpaceBetween) {
                                     Column {
                                         Text("Free to spend", fontSize = 13.sp, color = c.sub)
                                         val animatedFree by animateIntAsState(free.toInt(), tween(600), label = "free")
-                                        Text(rs(animatedFree.toLong()), fontSize = 38.sp, fontWeight = FontWeight.ExtraBold,
+                                        Text(rs(animatedFree.toLong()), fontSize = 36.sp, fontWeight = FontWeight.ExtraBold,
                                             color = if (free < 0) c.coral else c.text)
                                         Text(if (free < 0) "You are over budget"
                                             else "${rs(if (daysLeft > 0) free / daysLeft else free)} a day · $daysLeft days left",
@@ -339,7 +344,7 @@ class MainActivity : ComponentActivity() {
                                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                                         DayDial(daysLeft, totalDays, c)
                                         Text("Days remaining this month, at your current pace.",
-                                            fontSize = 12.sp, color = c.sub, modifier = Modifier.width(140.dp))
+                                            fontSize = 12.sp, color = c.sub, modifier = Modifier.width(130.dp))
                                     }
                                 }
                             }
@@ -349,15 +354,13 @@ class MainActivity : ComponentActivity() {
                                 Stat("Spent", rs(spent), c.coral, c)
                                 Box(Modifier.width(1.dp).fillMaxHeight().background(c.divider))
                                 Stat("Reserved bills", rs(reserved), c.gold, c)
+                                Box(Modifier.width(1.dp).fillMaxHeight().background(c.divider))
+                                Stat("Savings", rs(savings), c.gold, c, onClick = { savingsOpen = true })
                             }
                             Spacer(Modifier.height(20.dp))
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                                 PillTab("Spending", tab == 0, c) { tab = 0 }
                                 PillTab("Reserved bills", tab == 1, c) { tab = 1 }
-                            }
-                            Spacer(Modifier.height(16.dp))
-                            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                                PixelRpmGauge(spent = spent, c = c)
                             }
                             Spacer(Modifier.height(14.dp))
                         }
@@ -391,11 +394,19 @@ class MainActivity : ComponentActivity() {
                     }
                 }
 
-                // ---- Fixed footer: Ridge + Guardrail + Road + Bouncing Pixel Cars ----
-                PixelHighwayScene(
-                    c = c, carModel = carModel, surgeSignal = surgeSignal, carMood = carMood,
-                    onCycleProgress = { carCycleProgress = it }, modifier = Modifier.fillMaxWidth()
-                )
+                // ---- Fixed footer: Bordered Ridge + Guardrail + Road + Bouncing Pixel Cars ----
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 6.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .border(1.5.dp, c.accent.copy(alpha = 0.55f), RoundedCornerShape(14.dp))
+                ) {
+                    PixelHighwayScene(
+                        c = c, carModel = carModel, surgeSignal = surgeSignal, carMood = carMood,
+                        onCycleProgress = { carCycleProgress = it }, modifier = Modifier.fillMaxWidth()
+                    )
+                }
             }
         }
 
@@ -443,7 +454,6 @@ class MainActivity : ComponentActivity() {
                 val bezelThickness = 12.dp.toPx()
                 val radius = outerR - bezelThickness
 
-                // metallic casing
                 drawCircle(Color(0xFF3A3F45), radius = outerR, center = center)
                 drawCircle(
                     Brush.sweepGradient(
@@ -457,7 +467,6 @@ class MainActivity : ComponentActivity() {
 
                 fun angleFor(value: Float) = Math.toRadians((startAngle + (value / maxScale) * sweep).toDouble())
 
-                // redline band 7k-9k
                 var rv = 7000f
                 while (rv <= 9000f) {
                     val ang = angleFor(rv)
@@ -467,7 +476,6 @@ class MainActivity : ComponentActivity() {
                     rv += 120f
                 }
 
-                // tick marks + printed integer labels (0..9)
                 val labelPaint = Paint().apply {
                     isAntiAlias = true
                     textAlign = Paint.Align.CENTER
@@ -486,7 +494,6 @@ class MainActivity : ComponentActivity() {
                     drawPxRect(x1 - px / 2, y1 - px / 2, px * 1.4f, px * 1.4f, tickColor, px)
                     drawPxRect(x2 - px / 2, y2 - px / 2, px * 1.4f, px * 1.4f, tickColor, px)
 
-                    // printed number, further inside the ticks
                     val labelR = radius - 26.dp.toPx()
                     val lx = center.x + labelR * cos(ang).toFloat()
                     val ly = center.y + labelR * sin(ang).toFloat()
@@ -496,7 +503,6 @@ class MainActivity : ComponentActivity() {
                     )
                 }
 
-                // needle
                 val clamped = animatedSpent.coerceIn(0f, maxScale)
                 val needleAngle = angleFor(clamped)
                 val needleLen = radius - 40.dp.toPx()
@@ -516,7 +522,7 @@ class MainActivity : ComponentActivity() {
             Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Spacer(Modifier.height(42.dp))
                 Text(
-                    "${(animatedSpent / 1000f).let { String.format("%.1f", it) }}k",
+                    "${(animatedSpent / 1000f).let { String.format(Locale.US, "%.1f", it) }}k",
                     fontSize = 15.sp, fontWeight = FontWeight.Bold,
                     color = if (animatedSpent >= 7000f) Color(0xFFFF3B30) else c.text
                 )
@@ -636,7 +642,9 @@ class MainActivity : ComponentActivity() {
                 }
                 val y = roadTop + 5.dp.toPx() + bounce
 
-                drawReferencePixelCar(model = carModel, mood = carMood, x = x, y = y, px = px, tick = roadScroll)
+                drawReferencePixelCar(
+                    model = carModel, mood = carMood, x = x, y = y, px = px, tick = roadScroll
+                )
             }
         }
     }
@@ -649,7 +657,9 @@ class MainActivity : ComponentActivity() {
         drawRect(color = color, topLeft = Offset(sx, sy), size = Size(sw, sh))
     }
 
-    private fun DrawScope.drawReferencePixelCar(model: PixelCarModel, mood: CarMood, x: Float, y: Float, px: Float, tick: Float) {
+    private fun DrawScope.drawReferencePixelCar(
+        model: PixelCarModel, mood: CarMood, x: Float, y: Float, px: Float, tick: Float
+    ) {
         val outline = Color(0xFF0B0E12)
         val glass = Color(0xFF1A222B)
         val glassGlint = Color(0xFF88B4D4)
@@ -701,10 +711,14 @@ class MainActivity : ComponentActivity() {
 
         val tailColor = if (mood == CarMood.EXPENSE_REV) Color(0xFFFF1A1A) else Color(0xFFC92A2A)
         drawPxRect(x + 3 * px, y + 13 * px, 4 * px, 3 * px, tailColor, px)
+
         drawPxRect(x + 47 * px, y + 13 * px, 4 * px, 3 * px, model.accentLight, px)
         drawPxRect(x + 49 * px, y + 14 * px, 2 * px, px, Color.White, px)
+
         drawPxRect(x + px, exhaustY, 2 * px, 2 * px, Color(0xFFD5DCE4), px)
-        if (model.quadExhaust) drawPxRect(x + px, exhaustY - 2 * px, 2 * px, px, Color(0xFFD5DCE4), px)
+        if (model.quadExhaust) {
+            drawPxRect(x + px, exhaustY - 2 * px, 2 * px, px, Color(0xFFD5DCE4), px)
+        }
 
         for (wheelX in listOf(x + 9 * px, x + 39 * px)) {
             drawPxRect(wheelX - px, y + 15 * px, 11 * px, 9 * px, outline, px)
@@ -716,31 +730,24 @@ class MainActivity : ComponentActivity() {
     }
 
     @Composable
-    fun Thermometer(fraction: Float, c: Palette, modifier: Modifier = Modifier) {
-        val animated by animateFloatAsState(fraction, tween(600), label = "thermo")
-        Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
-            Box(Modifier.width(28.dp).height(170.dp).clip(RoundedCornerShape(14.dp)).background(c.card)) {
-                Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth()
-                    .fillMaxHeight(animated.coerceAtLeast(0.03f))
-                    .background(c.accent, RoundedCornerShape(bottomStart = 14.dp, bottomEnd = 14.dp)))
-            }
-            Box(Modifier.offset(y = (-12).dp).size(22.dp).clip(CircleShape).background(c.accent).border(4.dp, c.bg, CircleShape))
-            Spacer(Modifier.height(6.dp))
-            Text("Month\nfuel left", fontSize = 11.sp, color = c.sub, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-        }
-    }
-
-    @Composable
     fun DayDial(daysLeft: Int, totalDays: Int, c: Palette) {
         val frac = (daysLeft.toFloat() / totalDays.toFloat()).coerceIn(0f, 1f)
         val animated by animateFloatAsState(frac, tween(600), label = "dial")
         Box(Modifier.size(64.dp), contentAlignment = Alignment.Center) {
             Canvas(Modifier.fillMaxSize()) {
                 val stroke = 7.dp.toPx()
-                drawArc(c.divider, 0f, 360f, false, style = Stroke(stroke),
-                    size = Size(size.width - stroke, size.height - stroke), topLeft = Offset(stroke / 2, stroke / 2))
-                drawArc(c.gold, -90f, 360f * animated, false, style = Stroke(stroke, cap = StrokeCap.Round),
-                    size = Size(size.width - stroke, size.height - stroke), topLeft = Offset(stroke / 2, stroke / 2))
+                drawArc(
+                    c.divider, 0f, 360f, false,
+                    style = Stroke(stroke),
+                    size = Size(size.width - stroke, size.height - stroke),
+                    topLeft = Offset(stroke / 2, stroke / 2)
+                )
+                drawArc(
+                    c.gold, -90f, 360f * animated, false,
+                    style = Stroke(stroke, cap = StrokeCap.Round),
+                    size = Size(size.width - stroke, size.height - stroke),
+                    topLeft = Offset(stroke / 2, stroke / 2)
+                )
             }
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Text("$daysLeft", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = c.text)
@@ -763,7 +770,8 @@ class MainActivity : ComponentActivity() {
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
                     if (needsName) {
                         OutlinedTextField(name, { name = it }, label = { Text("What is it for?") }, singleLine = true)
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            modifier = Modifier.horizontalScroll(rememberScrollState())) {
                             chips.forEach { ch -> SuggestionChip({ name = ch }, { Text(ch) }) }
                         }
                     }
@@ -776,7 +784,10 @@ class MainActivity : ComponentActivity() {
     }
 
     @Composable
-    fun BudgetEntry(c: Palette, current: Long, close: () -> Unit, onAdd: (Long) -> Unit, onSubtract: (Long) -> Unit, onReset: () -> Unit) {
+    fun BudgetEntry(
+        c: Palette, current: Long, close: () -> Unit,
+        onAdd: (Long) -> Unit, onSubtract: (Long) -> Unit, onReset: () -> Unit
+    ) {
         var amount by remember { mutableStateOf("") }
         val value = amount.toLongOrNull() ?: 0
         AlertDialog(close,
