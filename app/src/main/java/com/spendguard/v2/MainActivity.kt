@@ -157,6 +157,7 @@ class MainActivity : ComponentActivity() {
         val c = if (dark) DarkPalette else LightPalette
 
         var month by remember { mutableStateOf(prefs.getString("month", null) ?: now("yyyy-MM")) }
+        var budget by remember { mutableLongStateOf(prefs.getLong("budget", MONTHLY_BUDGET)) }
         var savings by remember { mutableLongStateOf(prefs.getLong("savings", 0)) }
         var items by remember {
             val a = JSONArray(prefs.getString("items", "[]"))
@@ -170,7 +171,8 @@ class MainActivity : ComponentActivity() {
             items.forEach { a.put(JSONObject().put("id", it.id).put("name", it.name)
                 .put("amount", it.amount).put("bill", it.bill).put("paid", it.paid)) }
             prefs.edit().putString("month", month).putString("items", a.toString())
-                .putLong("savings", savings).putBoolean("dark", dark).putInt("carIndex", carIndex).apply()
+                .putLong("budget", budget).putLong("savings", savings)
+                .putBoolean("dark", dark).putInt("carIndex", carIndex).apply()
         }
         LaunchedEffect(Unit) {
             if (month != now("yyyy-MM")) {
@@ -190,6 +192,8 @@ class MainActivity : ComponentActivity() {
                     c = c,
                     items = items,
                     setItems = { items = it; save() },
+                    budget = budget,
+                    setBudget = { budget = it; save() },
                     savings = savings,
                     setSavings = { savings = it; save() },
                     dark = dark,
@@ -207,12 +211,14 @@ class MainActivity : ComponentActivity() {
     @Composable
     fun Screen(
         c: Palette, items: List<Item>, setItems: (List<Item>) -> Unit,
+        budget: Long, setBudget: (Long) -> Unit,
         savings: Long, setSavings: (Long) -> Unit,
         dark: Boolean, toggleDark: () -> Unit,
         carModel: PixelCarModel, cycleCar: () -> Unit
     ) {
         var tab by remember { mutableIntStateOf(0) }
         var adding by remember { mutableStateOf(false) }
+        var budgetOpen by remember { mutableStateOf(false) }
         var savingsOpen by remember { mutableStateOf(false) }
         var deleting by remember { mutableStateOf<Item?>(null) }
         var surgeSignal by remember { mutableIntStateOf(0) }
@@ -256,12 +262,11 @@ class MainActivity : ComponentActivity() {
         val bills = tab == 1
         val spent = items.filter { !it.bill }.sumOf { it.amount }
         val reserved = items.filter { it.bill }.sumOf { it.amount }
-        val budget = MONTHLY_BUDGET
         val free = budget - spent - reserved
         val cal = Calendar.getInstance()
         val totalDays = cal.getActualMaximum(Calendar.DAY_OF_MONTH)
         val daysLeft = totalDays - cal.get(Calendar.DAY_OF_MONTH) + 1
-        val fraction = (free.toFloat() / budget.toFloat()).coerceIn(0f, 1f)
+        val fraction = if (budget > 0L) (free.toFloat() / budget.toFloat()).coerceIn(0f, 1f) else 0f
 
         Box(Modifier.fillMaxSize().systemBarsPadding()) {
             Column(Modifier.fillMaxSize()) {
@@ -269,7 +274,21 @@ class MainActivity : ComponentActivity() {
                 // ---- Fixed header ----
                 Column(Modifier.padding(24.dp, 20.dp, 24.dp, 0.dp)) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                        Column {
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Surface(
+                                onClick = { budgetOpen = true },
+                                shape = RoundedCornerShape(10.dp),
+                                color = c.card,
+                                border = BorderStroke(1.dp, c.divider)
+                            ) {
+                                Text(
+                                    "Budget · ${rs(budget)}",
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = c.accent,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                )
+                            }
                             Text(now("MMMM yyyy"), fontSize = 13.sp, color = c.sub)
                             Text("First Mate", fontWeight = FontWeight.SemiBold, fontSize = 15.sp, color = c.text)
                         }
@@ -375,7 +394,7 @@ class MainActivity : ComponentActivity() {
                     }
                 }
 
-                // ---- Fixed footer: static asphalt strip + car driving L -> R ----
+                // ---- Fixed footer: static asphalt strip + divider + car driving L -> R ----
                 PixelHighwayScene(
                     c = c,
                     carModel = carModel,
@@ -396,6 +415,14 @@ class MainActivity : ComponentActivity() {
             }
             adding = false
         }
+        if (budgetOpen) BudgetEntry(
+            c = c,
+            current = budget,
+            close = { budgetOpen = false },
+            onAdd = { newValue -> setBudget(newValue); budgetOpen = false },
+            onSubtract = { newValue -> setBudget(newValue); budgetOpen = false },
+            onReset = { setBudget(MONTHLY_BUDGET); budgetOpen = false }
+        )
         if (savingsOpen) SavingsEntry(c, savings, { savingsOpen = false },
             onAdd = { newValue ->
                 setSavings(newValue)
@@ -435,7 +462,7 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    // ---------- Static Road + Detailed Pixel Cars ----------
+    // ---------- Static Road + White Divider + Detailed Pixel Cars ----------
     @Composable
     fun PixelHighwayScene(
         c: Palette,
@@ -477,14 +504,20 @@ class MainActivity : ComponentActivity() {
                 val px = 3.dp.toPx()
                 val roadTop = h * 0.24f
 
-                // App background above road (no green scenery)
                 drawRect(c.bg, topLeft = Offset.Zero, size = Size(w, roadTop))
 
-                // Static asphalt strip + solid white shoulder edge
                 drawRect(Color(0xFF282D33), topLeft = Offset(0f, roadTop), size = Size(w, h - roadTop))
                 drawPxRect(0f, roadTop, w, 3.dp.toPx(), Color(0xFFE6ECF2), px)
 
-                // Boost speed lines when savings reaction is active
+                val dividerY = roadTop + (h - roadTop) * 0.78f
+                val dashW = 26.dp.toPx()
+                val dashGap = 22.dp.toPx()
+                var dx = 12.dp.toPx()
+                while (dx < w) {
+                    drawPxRect(dx, dividerY, dashW, 3.dp.toPx(), Color(0xFFE6ECF2).copy(alpha = 0.72f), px)
+                    dx += dashW + dashGap
+                }
+
                 if (carMood == CarMood.SAVINGS_BOOST || boostFlash.value > 0.05f) {
                     val alpha = (if (carMood == CarMood.SAVINGS_BOOST) 0.35f else 0f) + boostFlash.value * 0.3f
                     for (s in 0..3) {
@@ -494,7 +527,6 @@ class MainActivity : ComponentActivity() {
                     }
                 }
 
-                // Car travels strictly left -> right at a fixed Y (no bounce)
                 val carW = 58 * px
                 val travelStart = -carW - 12.dp.toPx()
                 val travelEnd = w + 12.dp.toPx()
@@ -534,7 +566,6 @@ class MainActivity : ComponentActivity() {
         val glassGlint = Color(0xFF88B4D4)
         val tire = Color(0xFF121519)
 
-        // Exhaust / savings flame
         val exhaustY = y + 19 * px
         if (mood == CarMood.SAVINGS_BOOST) {
             val flameLen = (8 + ((tick * 12).toInt() % 5)) * px
@@ -544,18 +575,15 @@ class MainActivity : ComponentActivity() {
 
         when (model) {
             PixelCarModel.S15_LIVERY -> {
-                // Tall angled GT wing + dual struts
                 drawPxRect(x + px, y + px, 9 * px, 2 * px, outline, px)
                 drawPxRect(x + 2 * px, y + px, 7 * px, px, model.highlight, px)
                 drawPxRect(x + 5 * px, y + 3 * px, 2 * px, 7 * px, outline, px)
                 drawPxRect(x + 8 * px, y + 4 * px, 2 * px, 6 * px, outline, px)
-                // Fastback coupe cabin + helmet
                 drawPxRect(x + 12 * px, y + 5 * px, 22 * px, 7 * px, outline, px)
                 drawPxRect(x + 13 * px, y + 6 * px, 20 * px, 5 * px, model.body, px)
                 drawPxRect(x + 15 * px, y + 7 * px, 7 * px, 4 * px, glass, px)
                 drawPxRect(x + 23 * px, y + 7 * px, 9 * px, 4 * px, glass, px)
                 drawPxRect(x + 21 * px, y + 7 * px, 4 * px, 4 * px, Color(0xFF9AA5B1), px)
-                // Widebody chassis + anime livery
                 drawPxRect(x + 2 * px, y + 11 * px, 52 * px, 10 * px, outline, px)
                 drawPxRect(x + 3 * px, y + 12 * px, 50 * px, 8 * px, model.body, px)
                 drawPxRect(x + 18 * px, y + 13 * px, 14 * px, 5 * px, Color(0xFFFF88B8), px)
@@ -565,16 +593,13 @@ class MainActivity : ComponentActivity() {
                 drawWheelPair(x + 9 * px, x + 40 * px, y + 16 * px, px, model.wheelColor, tire, outline, tick)
             }
             PixelCarModel.GTR_R34 -> {
-                // Boxy skyline GT wing
                 drawPxRect(x + 2 * px, y, 10 * px, 3 * px, outline, px)
                 drawPxRect(x + 3 * px, y + px, 8 * px, px, model.highlight, px)
                 drawPxRect(x + 6 * px, y + 3 * px, 2 * px, 8 * px, outline, px)
-                // Squared 3-box cabin
                 drawPxRect(x + 13 * px, y + 4 * px, 24 * px, 8 * px, outline, px)
                 drawPxRect(x + 14 * px, y + 5 * px, 22 * px, 6 * px, model.body, px)
                 drawPxRect(x + 15 * px, y + 6 * px, 8 * px, 5 * px, glass, px)
                 drawPxRect(x + 24 * px, y + 6 * px, 10 * px, 5 * px, glass, px)
-                // Muscular body + hood vent
                 drawPxRect(x + 2 * px, y + 11 * px, 54 * px, 10 * px, outline, px)
                 drawPxRect(x + 3 * px, y + 12 * px, 52 * px, 8 * px, model.body, px)
                 drawPxRect(x + 41 * px, y + 11 * px, 7 * px, 2 * px, outline, px)
@@ -582,19 +607,17 @@ class MainActivity : ComponentActivity() {
                 drawWheelPair(x + 10 * px, x + 42 * px, y + 16 * px, px, model.wheelColor, tire, outline, tick)
             }
             PixelCarModel.BMW_E46 -> {
-                // Clean coupe decklid (no big wing)
                 drawPxRect(x + 14 * px, y + 5 * px, 24 * px, 7 * px, outline, px)
                 drawPxRect(x + 15 * px, y + 6 * px, 22 * px, 5 * px, model.body, px)
                 drawPxRect(x + 16 * px, y + 7 * px, 9 * px, 4 * px, glass, px)
                 drawPxRect(x + 26 * px, y + 7 * px, 10 * px, 4 * px, glass, px)
-                drawPxRect(x + 26 * px, y + 7 * px, 2 * px, 4 * px, model.body, px) // Hofmeister kink
+                drawPxRect(x + 26 * px, y + 7 * px, 2 * px, 4 * px, model.body, px)
                 drawPxRect(x + 3 * px, y + 11 * px, 52 * px, 10 * px, outline, px)
                 drawPxRect(x + 4 * px, y + 12 * px, 50 * px, 8 * px, model.body, px)
                 drawPxRect(x + 5 * px, y + 18 * px, 48 * px, 2 * px, model.shade, px)
                 drawWheelPair(x + 10 * px, x + 41 * px, y + 16 * px, px, model.wheelColor, tire, outline, tick)
             }
             PixelCarModel.BMW_M3 -> {
-                // Low M3 lip spoiler
                 drawPxRect(x + 3 * px, y + 9 * px, 7 * px, 2 * px, outline, px)
                 drawPxRect(x + 13 * px, y + 5 * px, 24 * px, 7 * px, outline, px)
                 drawPxRect(x + 14 * px, y + 6 * px, 22 * px, 5 * px, model.body, px)
@@ -602,7 +625,6 @@ class MainActivity : ComponentActivity() {
                 drawPxRect(x + 25 * px, y + 7 * px, 10 * px, 4 * px, glass, px)
                 drawPxRect(x + 2 * px, y + 11 * px, 54 * px, 10 * px, outline, px)
                 drawPxRect(x + 3 * px, y + 12 * px, 52 * px, 8 * px, model.body, px)
-                // Side gill + M stripes
                 drawPxRect(x + 38 * px, y + 13 * px, 2 * px, 2 * px, Color(0xFF00A8E8), px)
                 drawPxRect(x + 40 * px, y + 13 * px, 2 * px, 2 * px, Color(0xFF3A4F9E), px)
                 drawPxRect(x + 42 * px, y + 13 * px, 2 * px, 2 * px, Color(0xFFE63946), px)
@@ -611,7 +633,6 @@ class MainActivity : ComponentActivity() {
                 drawWheelPair(x + 9 * px, x + 41 * px, y + 16 * px, px, model.wheelColor, tire, outline, tick)
             }
             PixelCarModel.BMW_M5 -> {
-                // Longer 4-door sedan greenhouse
                 drawPxRect(x + 11 * px, y + 5 * px, 30 * px, 7 * px, outline, px)
                 drawPxRect(x + 12 * px, y + 6 * px, 28 * px, 5 * px, model.body, px)
                 drawPxRect(x + 13 * px, y + 7 * px, 7 * px, 4 * px, glass, px)
@@ -624,12 +645,10 @@ class MainActivity : ComponentActivity() {
                 drawWheelPair(x + 10 * px, x + 43 * px, y + 16 * px, px, model.wheelColor, tire, outline, tick)
             }
             PixelCarModel.FERRARI_F40 -> {
-                // Mid-engine F40 wing + louvers
                 drawPxRect(x + 2 * px, y + 3 * px, 11 * px, 2 * px, outline, px)
                 drawPxRect(x + 7 * px, y + 5 * px, 2 * px, 6 * px, outline, px)
                 drawPxRect(x + 16 * px, y + 7 * px, 18 * px, 5 * px, outline, px)
                 drawPxRect(x + 17 * px, y + 8 * px, 16 * px, 3 * px, glass, px)
-                // Low wedge + rear deck slats
                 drawPxRect(x + 2 * px, y + 11 * px, 54 * px, 10 * px, outline, px)
                 drawPxRect(x + 3 * px, y + 12 * px, 52 * px, 8 * px, model.body, px)
                 drawPxRect(x + 8 * px, y + 12 * px, 6 * px, 2 * px, outline, px)
@@ -638,7 +657,6 @@ class MainActivity : ComponentActivity() {
                 drawWheelPair(x + 10 * px, x + 41 * px, y + 16 * px, px, model.wheelColor, tire, outline, tick)
             }
             PixelCarModel.HONDA_NSX -> {
-                // Cab-forward NSX + black roof
                 drawPxRect(x + 15 * px, y + 6 * px, 22 * px, 6 * px, outline, px)
                 drawPxRect(x + 16 * px, y + 7 * px, 20 * px, 4 * px, glass, px)
                 drawPxRect(x + 19 * px, y + 6 * px, 14 * px, 2 * px, outline, px)
@@ -648,11 +666,9 @@ class MainActivity : ComponentActivity() {
                 drawWheelPair(x + 11 * px, x + 41 * px, y + 16 * px, px, model.wheelColor, tire, outline, tick)
             }
             PixelCarModel.SUPRA_MK4 -> {
-                // Arched Supra wing
                 drawPxRect(x + px, y + px, 11 * px, 2 * px, outline, px)
                 drawPxRect(x + 4 * px, y + 3 * px, 2 * px, 8 * px, outline, px)
                 drawPxRect(x + 9 * px, y + 4 * px, 2 * px, 7 * px, outline, px)
-                // Rounded fastback cabin
                 drawPxRect(x + 14 * px, y + 6 * px, 21 * px, 6 * px, outline, px)
                 drawPxRect(x + 15 * px, y + 7 * px, 19 * px, 4 * px, model.body, px)
                 drawPxRect(x + 17 * px, y + 7 * px, 15 * px, 4 * px, glass, px)
@@ -663,7 +679,6 @@ class MainActivity : ComponentActivity() {
             }
         }
 
-        // Glass glint, tail light, headlight, exhaust tip
         drawPxRect(x + 26 * px, y + 7 * px, 3 * px, px, glassGlint, px)
         val tailColor = if (mood == CarMood.EXPENSE_REV) Color(0xFFFF1A1A) else Color(0xFFC92A2A)
         drawPxRect(x + 3 * px, y + 13 * px, 4 * px, 3 * px, tailColor, px)
@@ -759,6 +774,39 @@ class MainActivity : ComponentActivity() {
                 Button({ done(name.trim(), value) }, enabled = value > 0 && (!needsName || name.isNotBlank())) { Text("Save") }
             },
             dismissButton = { TextButton(close) { Text("Cancel") } })
+    }
+
+    @Composable
+    fun BudgetEntry(
+        c: Palette,
+        current: Long,
+        close: () -> Unit,
+        onAdd: (Long) -> Unit,
+        onSubtract: (Long) -> Unit,
+        onReset: () -> Unit
+    ) {
+        var amount by remember { mutableStateOf("") }
+        val value = amount.toLongOrNull() ?: 0
+        AlertDialog(close,
+            title = { Text("Monthly Budget") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Current budget: ${rs(current)} (default ${rs(MONTHLY_BUDGET)})", fontSize = 13.sp, color = c.sub)
+                    OutlinedTextField(amount, { v -> amount = v.filter { it.isDigit() }.take(10) },
+                        label = { Text("Amount (Rs)") }, singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+                    TextButton(onClick = onReset, contentPadding = PaddingValues(0.dp)) {
+                        Text("Reset to Rs 7,000", fontSize = 12.sp, color = c.accent)
+                    }
+                }
+            },
+            confirmButton = {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TextButton({ onSubtract((current - value).coerceAtLeast(0)) }, enabled = value > 0) { Text("− Subtract", color = c.coral) }
+                    Button({ onAdd(current + value) }, enabled = value > 0) { Text("+ Add") }
+                }
+            },
+            dismissButton = { TextButton(close) { Text("Close") } })
     }
 
     @Composable
