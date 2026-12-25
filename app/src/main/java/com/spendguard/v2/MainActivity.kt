@@ -126,9 +126,15 @@ class MainActivity : ComponentActivity() {
                             Text(now("MMMM yyyy"), fontSize = 13.sp, color = c.sub)
                             Text("SpendGuard", fontWeight = FontWeight.SemiBold, fontSize = 15.sp, color = c.text)
                         }
-                        Box(Modifier.size(40.dp).clip(CircleShape).background(c.card)
-                            .clickable { toggleDark() }, contentAlignment = Alignment.Center) {
-                            Text(if (dark) "☀" else "🌙", fontSize = 18.sp)
+                        Surface(
+                            onClick = toggleDark,
+                            modifier = Modifier.size(40.dp),
+                            shape = CircleShape,
+                            color = c.card
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Text(if (dark) "☀" else "🌙", fontSize = 18.sp)
+                            }
                         }
                     }
                     Spacer(Modifier.height(24.dp))
@@ -158,7 +164,7 @@ class MainActivity : ComponentActivity() {
                         Box(Modifier.width(1.dp).fillMaxHeight().background(c.divider))
                         Stat("Reserved bills", rs(reserved), c.gold)
                         Box(Modifier.width(1.dp).fillMaxHeight().background(c.divider))
-                        Stat("Budget", rs(budget), c.text, onClick = { editBudget = true })
+                        Stat("Budget", rs(budget), c.text, c, onClick = { editBudget = true })
                     }
                     Spacer(Modifier.height(20.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -188,13 +194,15 @@ class MainActivity : ComponentActivity() {
                     }
                 }
             }
-            Box(Modifier.align(Alignment.BottomEnd).padding(20.dp)
-                .clip(RoundedCornerShape(18.dp))
-                .background(if (bills) c.gold else c.accent)
-                .clickable { adding = true }
-                .padding(22.dp, 14.dp)) {
+            Surface(
+                onClick = { adding = true },
+                modifier = Modifier.align(Alignment.BottomEnd).padding(20.dp),
+                shape = RoundedCornerShape(18.dp),
+                color = if (bills) c.gold else c.accent
+            ) {
                 Text(if (bills) "+ Reserve money" else "+ Add expense",
-                    fontWeight = FontWeight.Bold, fontSize = 14.sp, color = c.onAccent)
+                    fontWeight = FontWeight.Bold, fontSize = 14.sp, color = c.onAccent,
+                    modifier = Modifier.padding(22.dp, 14.dp))
             }
         }
 
@@ -216,21 +224,23 @@ class MainActivity : ComponentActivity() {
     }
 
     @Composable
-    fun Stat(label: String, value: String, color: Color, onClick: (() -> Unit)? = null) {
+    fun Stat(label: String, value: String, color: Color, c: Palette, onClick: (() -> Unit)? = null) {
         Column(Modifier.let { if (onClick != null) it.clickable(onClick = onClick) else it }) {
-            Text(label, fontSize = 11.sp, color = Color.Gray)
+            Text(label, fontSize = 11.sp, color = c.sub)
             Text(value, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = color)
         }
     }
 
     @Composable
     fun PillTab(label: String, selected: Boolean, c: Palette, onClick: () -> Unit) {
-        Box(Modifier.clip(RoundedCornerShape(10.dp))
-            .background(if (selected) c.accent else Color.Transparent)
-            .clickable(onClick = onClick)
-            .padding(16.dp, 8.dp)) {
+        Surface(
+            onClick = onClick,
+            shape = RoundedCornerShape(10.dp),
+            color = if (selected) c.accent else Color.Transparent
+        ) {
             Text(label, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
-                color = if (selected) c.onAccent else c.sub)
+                color = if (selected) c.onAccent else c.sub,
+                modifier = Modifier.padding(16.dp, 8.dp))
         }
     }
 
