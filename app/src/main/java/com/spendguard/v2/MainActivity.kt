@@ -252,7 +252,7 @@ class MainActivity : ComponentActivity() {
         val totalDays = cal.getActualMaximum(Calendar.DAY_OF_MONTH)
         val daysLeft = totalDays - cal.get(Calendar.DAY_OF_MONTH) + 1
 
-        // ---- Scroll-driven reveal ----
+        // ---- Scroll-driven CTA fade ----
         val listState = rememberLazyListState()
         val fadeDistancePx = with(LocalDensity.current) { 220.dp.toPx() }
         val rawProgress by remember {
@@ -261,7 +261,6 @@ class MainActivity : ComponentActivity() {
                 else (listState.firstVisibleItemScrollOffset / fadeDistancePx).coerceIn(0f, 1f)
             }
         }
-        val contentReveal by animateFloatAsState(rawProgress, tween(260), label = "contentReveal")
         val buttonAlpha by animateFloatAsState(1f - rawProgress, tween(260), label = "buttonFade")
 
         Box(Modifier.fillMaxSize().systemBarsPadding()) {
@@ -321,10 +320,7 @@ class MainActivity : ComponentActivity() {
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     item {
-                        Column(Modifier.graphicsLayer {
-                            alpha = contentReveal
-                            translationY = (1f - contentReveal) * 36.dp.toPx()
-                        }) {
+                        Column {
                             Row(
                                 Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(16.dp),
@@ -369,14 +365,11 @@ class MainActivity : ComponentActivity() {
                     if (shown.isEmpty()) item {
                         Text(if (bills) "Add your gym fee, extras or savings to set that money aside."
                             else "Nothing spent yet. Add your first expense.",
-                            Modifier.padding(4.dp, 12.dp).graphicsLayer {
-                                alpha = contentReveal; translationY = (1f - contentReveal) * 36.dp.toPx()
-                            }, color = c.sub, fontSize = 13.sp)
+                            Modifier.padding(4.dp, 12.dp), color = c.sub, fontSize = 13.sp)
                     }
                     items(shown, key = { it.id }) { x ->
                         Row(
                             Modifier.fillMaxWidth()
-                                .graphicsLayer { alpha = contentReveal; translationY = (1f - contentReveal) * 36.dp.toPx() }
                                 .clip(RoundedCornerShape(14.dp)).background(c.card)
                                 .clickable { deleting = x }.padding(16.dp),
                             verticalAlignment = Alignment.CenterVertically
