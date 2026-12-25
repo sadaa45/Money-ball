@@ -54,6 +54,13 @@ val LightPalette = Palette(
 
 const val MONTHLY_BUDGET = 7000L
 
+enum class CatMood {
+    NORMAL,
+    THREAT,
+    SAVINGS_FLEX_GUN,
+    SAVINGS_THUMBS_UP
+}
+
 data class Item(val id: Long, val name: String, val amount: Long, val bill: Boolean, val paid: Boolean = false)
 
 fun rs(n: Long) = "Rs %,d".format(n)
@@ -119,6 +126,26 @@ class MainActivity : ComponentActivity() {
         var savingsOpen by remember { mutableStateOf(false) }
         var deleting by remember { mutableStateOf<Item?>(null) }
         var surgeSignal by remember { mutableIntStateOf(0) }
+        var reactionTick by remember { mutableIntStateOf(0) }
+        var catMood by remember { mutableStateOf(CatMood.NORMAL) }
+
+        LaunchedEffect(reactionTick) {
+            if (reactionTick == 0) return@LaunchedEffect
+            when (catMood) {
+                CatMood.THREAT -> {
+                    delay(2400)
+                    if (reactionTick == reactionTick) catMood = CatMood.NORMAL
+                }
+                CatMood.SAVINGS_FLEX_GUN -> {
+                    delay(1150)
+                    catMood = CatMood.SAVINGS_THUMBS_UP
+                    delay(2200)
+                    catMood = CatMood.NORMAL
+                }
+                else -> Unit
+            }
+        }
+
         val bills = tab == 1
         val spent = items.filter { !it.bill }.sumOf { it.amount }
         val reserved = items.filter { it.bill }.sumOf { it.amount }
@@ -226,17 +253,28 @@ class MainActivity : ComponentActivity() {
                 }
 
                 // ---- Fixed footer: ocean + detailed cartoon boat ----
-                OceanScene(c, fraction, surgeSignal, Modifier.fillMaxWidth())
+                OceanScene(c, fraction, surgeSignal, catMood, reactionTick, Modifier.fillMaxWidth())
             }
         }
 
         if (adding) Entry(c, if (bills) "Reserve money" else "Add expense", true,
             if (bills) listOf("Gym fee", "Extras", "Savings") else listOf("Food", "Transport", "Internet"),
             { adding = false }) { name, amount ->
-            setItems(items + Item(System.currentTimeMillis(), name, amount, bills)); adding = false
+            setItems(items + Item(System.currentTimeMillis(), name, amount, bills))
+            if (!bills) {
+                catMood = CatMood.THREAT
+                reactionTick++
+            }
+            adding = false
         }
         if (savingsOpen) SavingsEntry(c, savings, { savingsOpen = false },
-            onAdd = { newValue -> setSavings(newValue); surgeSignal++; savingsOpen = false },
+            onAdd = { newValue ->
+                setSavings(newValue)
+                surgeSignal++
+                catMood = CatMood.SAVINGS_FLEX_GUN
+                reactionTick++
+                savingsOpen = false
+            },
             onSubtract = { newValue -> setSavings(newValue); savingsOpen = false }
         )
         deleting?.let { x ->
@@ -271,7 +309,14 @@ class MainActivity : ComponentActivity() {
 
     // ---------- Ocean + cartoon boat animation ----------
     @Composable
-    fun OceanScene(c: Palette, fishFraction: Float, surgeSignal: Int, modifier: Modifier = Modifier) {
+    fun OceanScene(
+        c: Palette,
+        fishFraction: Float,
+        surgeSignal: Int,
+        catMood: CatMood,
+        reactionTick: Int,
+        modifier: Modifier = Modifier
+    ) {
         val infinite = rememberInfiniteTransition(label = "ocean")
 
         val boatProgress by infinite.animateFloat(
@@ -289,6 +334,15 @@ class MainActivity : ComponentActivity() {
             animationSpec = infiniteRepeatable(tween(3200, easing = LinearEasing), RepeatMode.Restart),
             label = "wave"
         )
+
+        val recoil = remember { Animatable(0f) }
+        LaunchedEffect(reactionTick) {
+            if (reactionTick == 0) return@LaunchedEffect
+            if (catMood == CatMood.THREAT || catMood == CatMood.SAVINGS_FLEX_GUN) {
+                recoil.snapTo(1f)
+                recoil.animateTo(0f, tween(380, easing = FastOutSlowInEasing))
+            }
+        }
 
         val bigWave = remember { Animatable(0f) }
 
@@ -352,8 +406,7 @@ class MainActivity : ComponentActivity() {
                     val fx = boatX - 52.dp.toPx() - (i * fishSpacing)
                     if (fx < -40f || fx > w + 40f) continue
                     val fy = waterLine + 24.dp.toPx() + (i % 2) * 14.dp.toPx() + sin(bobPhase + i * 1.1f).toFloat() * 4.dp.toPx()
-                    val paletteIndex = i % 3
-                    val bodyColor = when (paletteIndex) {
+                    val bodyColor = when (i % 3) {
                         0 -> Color(0xFFF39C4A)
                         1 -> Color(0xFFF2B84B)
                         else -> Color(0xFFFF7B6B)
@@ -372,7 +425,7 @@ class MainActivity : ComponentActivity() {
                     val boatW = 132.dp.toPx()
                     val boatH = 112.dp.toPx()
                     translate(left = boatX - boatW * 0.52f, top = boatY - boatH * 0.76f) {
-                        drawCartoonBoatScene(boatW, boatH, bobPhase, wavePhase, c)
+                        drawCartoonBoatScene(boatW, boatH, bobPhase, wavePhase, catMood, recoil.value, c)
                     }
                 }
 
@@ -399,7 +452,6 @@ class MainActivity : ComponentActivity() {
         val w = 26.dp.toPx() * scale
         val h = 13.dp.toPx() * scale
 
-        // Tail fin
         val tail = Path().apply {
             moveTo(cx - w * 0.42f, cy)
             lineTo(cx - w * 0.82f, cy - h * 0.48f + tailWag)
@@ -410,7 +462,6 @@ class MainActivity : ComponentActivity() {
         drawPath(tail, bodyColor.copy(alpha = 0.9f))
         drawPath(tail, outline, style = Stroke(width = 1.6.dp.toPx(), join = StrokeJoin.Round))
 
-        // Dorsal fin
         val dorsal = Path().apply {
             moveTo(cx - w * 0.12f, cy - h * 0.42f)
             quadraticBezierTo(cx + w * 0.04f, cy - h * 0.95f, cx + w * 0.22f, cy - h * 0.42f)
@@ -419,7 +470,6 @@ class MainActivity : ComponentActivity() {
         drawPath(dorsal, bodyColor.copy(alpha = 0.78f))
         drawPath(dorsal, outline, style = Stroke(width = 1.5.dp.toPx()))
 
-        // Body
         val body = Path().apply {
             moveTo(cx - w * 0.48f, cy)
             quadraticBezierTo(cx, cy - h * 0.65f, cx + w * 0.52f, cy)
@@ -428,14 +478,12 @@ class MainActivity : ComponentActivity() {
         }
         drawPath(body, bodyColor)
 
-        // Belly highlight
         drawOval(
             color = Color.White.copy(alpha = 0.28f),
             topLeft = Offset(cx - w * 0.12f, cy + h * 0.05f),
             size = Size(w * 0.42f, h * 0.32f)
         )
 
-        // Stripes
         for (s in listOf(-0.18f, 0.02f, 0.20f)) {
             drawLine(
                 color = outline.copy(alpha = 0.38f),
@@ -448,7 +496,6 @@ class MainActivity : ComponentActivity() {
 
         drawPath(body, outline, style = Stroke(width = 1.8.dp.toPx(), join = StrokeJoin.Round))
 
-        // Eye
         drawCircle(Color.White, radius = 2.5.dp.toPx() * scale, center = Offset(cx + w * 0.30f, cy - h * 0.08f))
         drawCircle(outline, radius = 1.3.dp.toPx() * scale, center = Offset(cx + w * 0.33f, cy - h * 0.08f))
     }
@@ -458,6 +505,8 @@ class MainActivity : ComponentActivity() {
         h: Float,
         bobPhase: Float,
         wavePhase: Float,
+        catMood: CatMood,
+        recoil: Float,
         c: Palette
     ) {
         val ink = Color(0xFF1A2228)
@@ -468,7 +517,7 @@ class MainActivity : ComponentActivity() {
         val mastX = w * 0.56f
         val deckY = h * 0.70f
 
-        // Fluttering pennant flag at top of mast
+        // Fluttering pennant flag
         val flagWave = sin(wavePhase * 2f) * 3.dp.toPx()
         val flag = Path().apply {
             moveTo(mastX, h * 0.06f)
@@ -483,7 +532,7 @@ class MainActivity : ComponentActivity() {
         drawLine(woodDark, Offset(mastX, h * 0.06f), Offset(mastX, deckY), strokeWidth = 4.5.dp.toPx(), cap = StrokeCap.Round)
         drawLine(woodDark, Offset(mastX - w * 0.22f, h * 0.22f), Offset(mastX + w * 0.22f, h * 0.22f), strokeWidth = 3.dp.toPx(), cap = StrokeCap.Round)
 
-        // Main cartoon sail
+        // Sails
         val sail = Path().apply {
             moveTo(mastX + 2f, h * 0.23f)
             quadraticBezierTo(mastX + w * 0.34f, h * 0.42f, mastX + w * 0.26f, deckY - 6f)
@@ -500,7 +549,6 @@ class MainActivity : ComponentActivity() {
         drawPath(sailStripe, c.accent.copy(alpha = 0.28f))
         drawPath(sail, ink, style = Stroke(width = 2.dp.toPx(), join = StrokeJoin.Round))
 
-        // Jib sail
         val jib = Path().apply {
             moveTo(mastX - 2f, h * 0.24f)
             quadraticBezierTo(mastX - w * 0.22f, h * 0.46f, w * 0.14f, deckY - 4f)
@@ -510,152 +558,154 @@ class MainActivity : ComponentActivity() {
         drawPath(jib, Color(0xFFEDE8DC))
         drawPath(jib, ink, style = Stroke(width = 1.8.dp.toPx(), join = StrokeJoin.Round))
 
-        // ---- Bucket behind the cat (aft/right side of deck) ----
+        // ---- Bucket behind the cat ----
         val bx = w * 0.72f
         val by = deckY - 16.dp.toPx()
         val bw = 20.dp.toPx()
         val bh = 18.dp.toPx()
-        // Bucket handle
         drawArc(
             color = Color(0xFFD5DCE2),
-            startAngle = 180f,
-            sweepAngle = 180f,
-            useCenter = false,
-            topLeft = Offset(bx, by - 7.dp.toPx()),
-            size = Size(bw, 14.dp.toPx()),
+            startAngle = 180f, sweepAngle = 180f, useCenter = false,
+            topLeft = Offset(bx, by - 7.dp.toPx()), size = Size(bw, 14.dp.toPx()),
             style = Stroke(width = 1.8.dp.toPx())
         )
-        // Bucket body
         val bucket = Path().apply {
-            moveTo(bx, by)
-            lineTo(bx + bw, by)
-            lineTo(bx + bw * 0.84f, by + bh)
-            lineTo(bx + bw * 0.16f, by + bh)
-            close()
+            moveTo(bx, by); lineTo(bx + bw, by); lineTo(bx + bw * 0.84f, by + bh); lineTo(bx + bw * 0.16f, by + bh); close()
         }
         drawPath(bucket, Color(0xFF9EB0BE))
-        drawRect(
-            color = Color(0xFFBDCAD4),
-            topLeft = Offset(bx - 1.dp.toPx(), by - 1.dp.toPx()),
-            size = Size(bw + 2.dp.toPx(), 4.dp.toPx()),
-        )
-        // Tiny fish tail poking out of bucket
+        drawRect(Color(0xFFBDCAD4), topLeft = Offset(bx - 1.dp.toPx(), by - 1.dp.toPx()), size = Size(bw + 2.dp.toPx(), 4.dp.toPx()))
         drawCircle(c.gold, radius = 3.dp.toPx(), center = Offset(bx + bw * 0.55f, by - 1.dp.toPx()))
         drawPath(bucket, ink, style = Stroke(width = 1.8.dp.toPx(), join = StrokeJoin.Round))
 
         // ---- Bigger, more detailed cartoon cat ----
-        val catX = w * 0.42f
+        val catX = w * 0.42f - recoil * 3.dp.toPx()
         val catY = deckY - 18.dp.toPx() + sin(bobPhase * 1.2f) * 1.2.dp.toPx()
         val catOrange = Color(0xFFF39C4A)
         val catCream = Color(0xFFFFEED9)
         val catStripe = Color(0xFFD2762B)
 
         // Torso + sailor scarf
-        drawRoundRect(
-            color = catOrange,
-            topLeft = Offset(catX - 15.dp.toPx(), catY + 2.dp.toPx()),
-            size = Size(30.dp.toPx(), 22.dp.toPx()),
-            cornerRadius = CornerRadius(11.dp.toPx(), 11.dp.toPx())
-        )
-        drawRoundRect(
-            color = catCream,
-            topLeft = Offset(catX - 7.dp.toPx(), catY + 7.dp.toPx()),
-            size = Size(14.dp.toPx(), 15.dp.toPx()),
-            cornerRadius = CornerRadius(7.dp.toPx(), 7.dp.toPx())
-        )
-        drawRoundRect(
-            color = c.accent,
-            topLeft = Offset(catX - 13.dp.toPx(), catY + 3.dp.toPx()),
-            size = Size(26.dp.toPx(), 6.dp.toPx()),
-            cornerRadius = CornerRadius(3.dp.toPx(), 3.dp.toPx())
-        )
+        drawRoundRect(catOrange, Offset(catX - 15.dp.toPx(), catY + 2.dp.toPx()), Size(30.dp.toPx(), 22.dp.toPx()), CornerRadius(11.dp.toPx(), 11.dp.toPx()))
+        drawRoundRect(catCream, Offset(catX - 7.dp.toPx(), catY + 7.dp.toPx()), Size(14.dp.toPx(), 15.dp.toPx()), CornerRadius(7.dp.toPx(), 7.dp.toPx()))
+        drawRoundRect(c.accent, Offset(catX - 13.dp.toPx(), catY + 3.dp.toPx()), Size(26.dp.toPx(), 6.dp.toPx()), CornerRadius(3.dp.toPx(), 3.dp.toPx()))
 
         // Ears
         val leftEar = Path().apply {
-            moveTo(catX - 14.dp.toPx(), catY - 4.dp.toPx())
-            lineTo(catX - 17.dp.toPx(), catY - 20.dp.toPx())
-            lineTo(catX - 3.dp.toPx(), catY - 12.dp.toPx())
-            close()
+            moveTo(catX - 14.dp.toPx(), catY - 4.dp.toPx()); lineTo(catX - 17.dp.toPx(), catY - 20.dp.toPx()); lineTo(catX - 3.dp.toPx(), catY - 12.dp.toPx()); close()
         }
         val rightEar = Path().apply {
-            moveTo(catX + 14.dp.toPx(), catY - 4.dp.toPx())
-            lineTo(catX + 17.dp.toPx(), catY - 20.dp.toPx())
-            lineTo(catX + 3.dp.toPx(), catY - 12.dp.toPx())
-            close()
+            moveTo(catX + 14.dp.toPx(), catY - 4.dp.toPx()); lineTo(catX + 17.dp.toPx(), catY - 20.dp.toPx()); lineTo(catX + 3.dp.toPx(), catY - 12.dp.toPx()); close()
         }
-        drawPath(leftEar, catOrange)
-        drawPath(rightEar, catOrange)
-        drawPath(leftEar, ink, style = Stroke(width = 1.8.dp.toPx(), join = StrokeJoin.Round))
-        drawPath(rightEar, ink, style = Stroke(width = 1.8.dp.toPx(), join = StrokeJoin.Round))
+        drawPath(leftEar, catOrange); drawPath(rightEar, catOrange)
+        drawPath(leftEar, ink, style = Stroke(1.8.dp.toPx(), join = StrokeJoin.Round))
+        drawPath(rightEar, ink, style = Stroke(1.8.dp.toPx(), join = StrokeJoin.Round))
 
-        // Head
-        drawOval(
-            color = catOrange,
-            topLeft = Offset(catX - 18.dp.toPx(), catY - 15.dp.toPx()),
-            size = Size(36.dp.toPx(), 27.dp.toPx())
-        )
-        // Forehead tabby stripes
+        // Head & stripes
+        drawOval(catOrange, Offset(catX - 18.dp.toPx(), catY - 15.dp.toPx()), Size(36.dp.toPx(), 27.dp.toPx()))
         for (dx in listOf(-4.5.dp.toPx(), 0f, 4.5.dp.toPx())) {
             drawLine(catStripe, Offset(catX + dx, catY - 14.dp.toPx()), Offset(catX + dx, catY - 8.dp.toPx()), strokeWidth = 2.dp.toPx(), cap = StrokeCap.Round)
         }
-        drawOval(
-            color = ink,
-            topLeft = Offset(catX - 18.dp.toPx(), catY - 15.dp.toPx()),
-            size = Size(36.dp.toPx(), 27.dp.toPx()),
-            style = Stroke(width = 1.8.dp.toPx())
-        )
+        drawOval(ink, Offset(catX - 18.dp.toPx(), catY - 15.dp.toPx()), Size(36.dp.toPx(), 27.dp.toPx()), style = Stroke(1.8.dp.toPx()))
 
-        // Eyes + catchlights
-        drawCircle(Color.White, radius = 4.2.dp.toPx(), center = Offset(catX - 6.5.dp.toPx(), catY - 2.dp.toPx()))
-        drawCircle(Color.White, radius = 4.2.dp.toPx(), center = Offset(catX + 6.5.dp.toPx(), catY - 2.dp.toPx()))
-        drawCircle(ink, radius = 2.5.dp.toPx(), center = Offset(catX - 6.dp.toPx(), catY - 2.dp.toPx()))
-        drawCircle(ink, radius = 2.5.dp.toPx(), center = Offset(catX + 6.dp.toPx(), catY - 2.dp.toPx()))
-        drawCircle(Color.White, radius = 1.dp.toPx(), center = Offset(catX - 5.2.dp.toPx(), catY - 3.dp.toPx()))
-        drawCircle(Color.White, radius = 1.dp.toPx(), center = Offset(catX + 6.8.dp.toPx(), catY - 3.dp.toPx()))
+        // Eyes (stern brows during threat/flex, happy arcs on thumbs-up)
+        if (catMood == CatMood.SAVINGS_THUMBS_UP) {
+            drawArc(ink, 180f, 180f, false, Offset(catX - 10.dp.toPx(), catY - 4.dp.toPx()), Size(7.dp.toPx(), 6.dp.toPx()), style = Stroke(2.dp.toPx(), cap = StrokeCap.Round))
+            drawArc(ink, 180f, 180f, false, Offset(catX + 3.dp.toPx(), catY - 4.dp.toPx()), Size(7.dp.toPx(), 6.dp.toPx()), style = Stroke(2.dp.toPx(), cap = StrokeCap.Round))
+        } else {
+            drawCircle(Color.White, radius = 4.2.dp.toPx(), center = Offset(catX - 6.5.dp.toPx(), catY - 2.dp.toPx()))
+            drawCircle(Color.White, radius = 4.2.dp.toPx(), center = Offset(catX + 6.5.dp.toPx(), catY - 2.dp.toPx()))
+            drawCircle(ink, radius = 2.5.dp.toPx(), center = Offset(catX - 6.dp.toPx(), catY - 2.dp.toPx()))
+            drawCircle(ink, radius = 2.5.dp.toPx(), center = Offset(catX + 6.dp.toPx(), catY - 2.dp.toPx()))
+            drawCircle(Color.White, radius = 1.dp.toPx(), center = Offset(catX - 5.2.dp.toPx(), catY - 3.dp.toPx()))
+            drawCircle(Color.White, radius = 1.dp.toPx(), center = Offset(catX + 6.8.dp.toPx(), catY - 3.dp.toPx()))
+            if (catMood == CatMood.THREAT || catMood == CatMood.SAVINGS_FLEX_GUN) {
+                drawLine(ink, Offset(catX - 11.dp.toPx(), catY - 7.dp.toPx()), Offset(catX - 2.dp.toPx(), catY - 4.dp.toPx()), strokeWidth = 2.2.dp.toPx(), cap = StrokeCap.Round)
+                drawLine(ink, Offset(catX + 11.dp.toPx(), catY - 7.dp.toPx()), Offset(catX + 2.dp.toPx(), catY - 4.dp.toPx()), strokeWidth = 2.2.dp.toPx(), cap = StrokeCap.Round)
+            }
+        }
 
         // Nose & mouth
         drawCircle(Color(0xFFFF9AA2), radius = 2.2.dp.toPx(), center = Offset(catX, catY + 2.5.dp.toPx()))
-        drawArc(ink, 0f, 180f, false, Offset(catX - 5.dp.toPx(), catY + 2.5.dp.toPx()), Size(5.dp.toPx(), 4.dp.toPx()), style = Stroke(1.4.dp.toPx()))
-        drawArc(ink, 0f, 180f, false, Offset(catX, catY + 2.5.dp.toPx()), Size(5.dp.toPx(), 4.dp.toPx()), style = Stroke(1.4.dp.toPx()))
+        if (catMood == CatMood.THREAT) {
+            drawLine(ink, Offset(catX - 4.dp.toPx(), catY + 6.5.dp.toPx()), Offset(catX + 4.dp.toPx(), catY + 6.5.dp.toPx()), strokeWidth = 1.8.dp.toPx(), cap = StrokeCap.Round)
+        } else {
+            drawArc(ink, 0f, 180f, false, Offset(catX - 5.dp.toPx(), catY + 2.5.dp.toPx()), Size(5.dp.toPx(), 4.dp.toPx()), style = Stroke(1.4.dp.toPx()))
+            drawArc(ink, 0f, 180f, false, Offset(catX, catY + 2.5.dp.toPx()), Size(5.dp.toPx(), 4.dp.toPx()), style = Stroke(1.4.dp.toPx()))
+        }
 
-        // Paws resting on gunwale
-        drawCircle(catCream, radius = 4.5.dp.toPx(), center = Offset(catX - 10.dp.toPx(), deckY - 1.dp.toPx()))
-        drawCircle(catCream, radius = 4.5.dp.toPx(), center = Offset(catX + 10.dp.toPx(), deckY - 1.dp.toPx()))
+        // Paws / Reaction props
+        when (catMood) {
+            CatMood.NORMAL -> {
+                drawCircle(catCream, radius = 4.5.dp.toPx(), center = Offset(catX - 10.dp.toPx(), deckY - 1.dp.toPx()))
+                drawCircle(catCream, radius = 4.5.dp.toPx(), center = Offset(catX + 10.dp.toPx(), deckY - 1.dp.toPx()))
+            }
+            CatMood.THREAT -> {
+                drawCircle(catCream, radius = 4.5.dp.toPx(), center = Offset(catX - 10.dp.toPx(), deckY - 1.dp.toPx()))
+                drawCartoonPistol(origin = Offset(catX + 12.dp.toPx(), catY + 8.dp.toPx()), angleDeg = -8f - recoil * 12f, ink = ink)
+                drawCircle(catCream, radius = 4.5.dp.toPx(), center = Offset(catX + 13.dp.toPx(), catY + 9.dp.toPx()))
+            }
+            CatMood.SAVINGS_FLEX_GUN -> {
+                // Flexing the gun upward
+                drawCartoonPistol(origin = Offset(catX + 13.dp.toPx(), catY + 2.dp.toPx()), angleDeg = -58f - recoil * 14f, ink = ink)
+                drawCircle(catCream, radius = 4.5.dp.toPx(), center = Offset(catX + 13.dp.toPx(), catY + 5.dp.toPx()))
+                drawCircle(catCream, radius = 4.5.dp.toPx(), center = Offset(catX - 11.dp.toPx(), catY + 4.dp.toPx()))
+            }
+            CatMood.SAVINGS_THUMBS_UP -> {
+                // Gun put away; thumbs up paw raised
+                drawCircle(catCream, radius = 4.5.dp.toPx(), center = Offset(catX - 10.dp.toPx(), deckY - 1.dp.toPx()))
+                val px = catX + 14.dp.toPx()
+                val py = catY + 4.dp.toPx()
+                drawRoundRect(catCream, Offset(px - 4.dp.toPx(), py - 4.dp.toPx()), Size(10.dp.toPx(), 9.dp.toPx()), CornerRadius(3.dp.toPx(), 3.dp.toPx()))
+                drawRoundRect(catCream, Offset(px - 1.dp.toPx(), py - 12.dp.toPx()), Size(5.dp.toPx(), 9.dp.toPx()), CornerRadius(2.5.dp.toPx(), 2.5.dp.toPx()))
+                drawRoundRect(ink, Offset(px - 4.dp.toPx(), py - 4.dp.toPx()), Size(10.dp.toPx(), 9.dp.toPx()), CornerRadius(3.dp.toPx(), 3.dp.toPx()), style = Stroke(1.6.dp.toPx()))
+            }
+        }
 
         // ---- Detailed boat hull ----
         val hull = Path().apply {
-            moveTo(w * 0.08f, deckY)
-            lineTo(w * 0.94f, deckY)
+            moveTo(w * 0.08f, deckY); lineTo(w * 0.94f, deckY)
             quadraticBezierTo(w * 0.88f, h * 0.94f, w * 0.72f, h * 0.96f)
             lineTo(w * 0.28f, h * 0.96f)
-            quadraticBezierTo(w * 0.14f, h * 0.92f, w * 0.08f, deckY)
-            close()
+            quadraticBezierTo(w * 0.14f, h * 0.92f, w * 0.08f, deckY); close()
         }
         drawPath(hull, woodMid)
 
-        // Lower shaded hull band
         val hullShade = Path().apply {
-            moveTo(w * 0.14f, deckY + 13.dp.toPx())
-            lineTo(w * 0.89f, deckY + 13.dp.toPx())
+            moveTo(w * 0.14f, deckY + 13.dp.toPx()); lineTo(w * 0.89f, deckY + 13.dp.toPx())
             quadraticBezierTo(w * 0.85f, h * 0.94f, w * 0.72f, h * 0.96f)
             lineTo(w * 0.28f, h * 0.96f)
-            quadraticBezierTo(w * 0.18f, h * 0.92f, w * 0.14f, deckY + 13.dp.toPx())
-            close()
+            quadraticBezierTo(w * 0.18f, h * 0.92f, w * 0.14f, deckY + 13.dp.toPx()); close()
         }
         drawPath(hullShade, woodDark.copy(alpha = 0.65f))
 
-        // Plank lines
         drawLine(woodDark, Offset(w * 0.12f, deckY + 7.dp.toPx()), Offset(w * 0.91f, deckY + 7.dp.toPx()), strokeWidth = 1.6.dp.toPx())
         drawLine(woodDark, Offset(w * 0.17f, deckY + 16.dp.toPx()), Offset(w * 0.87f, deckY + 16.dp.toPx()), strokeWidth = 1.6.dp.toPx())
 
-        // Gunwale trim
-        drawRoundRect(
-            color = woodLight,
-            topLeft = Offset(w * 0.06f, deckY - 3.dp.toPx()),
-            size = Size(w * 0.90f, 6.dp.toPx()),
-            cornerRadius = CornerRadius(4.dp.toPx(), 4.dp.toPx())
-        )
-        drawPath(hull, ink, style = Stroke(width = 2.2.dp.toPx(), join = StrokeJoin.Round))
+        drawRoundRect(woodLight, Offset(w * 0.06f, deckY - 3.dp.toPx()), Size(w * 0.90f, 6.dp.toPx()), CornerRadius(4.dp.toPx(), 4.dp.toPx()))
+        drawPath(hull, ink, style = Stroke(2.2.dp.toPx(), join = StrokeJoin.Round))
+    }
+
+    private fun DrawScope.drawCartoonPistol(origin: Offset, angleDeg: Float, ink: Color) {
+        rotate(degrees = angleDeg, pivot = origin) {
+            // Slide
+            drawRoundRect(
+                color = Color(0xFF4A5560),
+                topLeft = Offset(origin.x, origin.y - 5.dp.toPx()),
+                size = Size(18.dp.toPx(), 6.5.dp.toPx()),
+                cornerRadius = CornerRadius(2.dp.toPx(), 2.dp.toPx())
+            )
+            // Grip
+            val grip = Path().apply {
+                moveTo(origin.x + 1.dp.toPx(), origin.y + 1.dp.toPx())
+                lineTo(origin.x + 7.dp.toPx(), origin.y + 1.dp.toPx())
+                lineTo(origin.x + 5.dp.toPx(), origin.y + 10.dp.toPx())
+                lineTo(origin.x - 1.dp.toPx(), origin.y + 9.dp.toPx())
+                close()
+            }
+            drawPath(grip, Color(0xFF7B4B2A))
+            drawRoundRect(ink, Offset(origin.x, origin.y - 5.dp.toPx()), Size(18.dp.toPx(), 6.5.dp.toPx()), CornerRadius(2.dp.toPx(), 2.dp.toPx()), style = Stroke(1.6.dp.toPx()))
+            drawPath(grip, ink, style = Stroke(1.6.dp.toPx(), join = StrokeJoin.Round))
+        }
     }
 
     @Composable
