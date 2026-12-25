@@ -21,11 +21,11 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.*
 import kotlinx.coroutines.delay
+import kotlin.math.cos
 import kotlin.math.floor
 import kotlin.math.sin
 import org.json.JSONArray
@@ -355,7 +355,7 @@ class MainActivity : ComponentActivity() {
                                 )
                             }
                             Text(now("MMMM yyyy"), fontSize = 13.sp, color = c.sub)
-                            Text("Money Meter", fontWeight = FontWeight.SemiBold, fontSize = 15.sp, color = c.text)
+                            Text("SpendGuard", fontWeight = FontWeight.SemiBold, fontSize = 15.sp, color = c.text)
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                             PopSurface(
@@ -435,8 +435,6 @@ class MainActivity : ComponentActivity() {
                             Stat("Spent", rs(spent), c.coral, c)
                             Box(Modifier.width(1.dp).fillMaxHeight().background(c.divider))
                             Stat("Reserved bills", rs(reserved), c.gold, c)
-                            Box(Modifier.width(1.dp).fillMaxHeight().background(c.divider))
-                            Stat("Savings", rs(savings), c.gold, c, onClick = { savingsOpen = true })
                         }
                         Spacer(Modifier.height(20.dp))
                         Row(
@@ -448,7 +446,10 @@ class MainActivity : ComponentActivity() {
                                 PillTab("Spending", tab == 0, c) { tab = 0 }
                                 PillTab("Reserved bills", tab == 1, c) { tab = 1 }
                             }
-                            PixelSpendGauge(spent = spent, c = c)
+                        }
+                        Spacer(Modifier.height(16.dp))
+                        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                            PixelRpmGauge(spent = spent, c = c)
                         }
                         Spacer(Modifier.height(14.dp))
                     }
@@ -521,69 +522,81 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    // ---------- Circular pixel RPM-style spend gauge ----------
     @Composable
-    fun PixelSpendGauge(spent: Long, c: Palette) {
+    fun PixelRpmGauge(spent: Long, c: Palette, modifier: Modifier = Modifier) {
         val animatedSpent by animateFloatAsState(
             targetValue = spent.coerceAtLeast(0L).toFloat(),
             animationSpec = tween(450),
-            label = "spendGauge"
+            label = "rpmSpend"
         )
-        val displayInt = animatedSpent.toLong()
-        val maxScale = 10000f
-        val fillFrac = (animatedSpent / maxScale).coerceIn(0f, 1f)
+        val maxScale = 9000f
+        val startAngle = 135f
+        val sweep = 270f
 
-        val gaugeColor = when {
-            spent >= 9000L -> Color(0xFFFF3B30)
-            spent >= 8000L -> Color(0xFFFF7A1A)
-            spent >= 7000L -> Color(0xFFF2B84B)
-            else -> c.accent
-        }
+        Box(modifier.size(132.dp), contentAlignment = Alignment.Center) {
+            Canvas(Modifier.fillMaxSize()) {
+                val px = 2.5.dp.toPx()
+                val center = Offset(size.width / 2f, size.height / 2f)
+                val radius = size.width / 2f - 14.dp.toPx()
 
-        Column(
-            horizontalAlignment = Alignment.End,
-            verticalArrangement = Arrangement.spacedBy(2.dp)
-        ) {
-            Text(
-                text = "$displayInt",
-                fontSize = 11.sp,
-                fontWeight = FontWeight.Bold,
-                fontFamily = FontFamily.Monospace,
-                color = gaugeColor
-            )
-            Canvas(
-                modifier = Modifier
-                    .width(74.dp)
-                    .height(10.dp)
-                    .border(1.dp, c.divider, RoundedCornerShape(2.dp))
-            ) {
-                val segs = 10
-                val gap = 1.5.dp.toPx()
-                val segW = (size.width - gap * (segs - 1)) / segs
-                val lit = (fillFrac * segs).toInt().coerceIn(0, segs)
+                fun angleFor(value: Float) =
+                    Math.toRadians((startAngle + (value / maxScale) * sweep).toDouble())
 
-                for (i in 0 until segs) {
-                    val segColor = when {
-                        i >= lit -> c.card
-                        i >= 9 -> Color(0xFFFF3B30)
-                        i >= 8 -> Color(0xFFFF7A1A)
-                        i >= 7 -> Color(0xFFF2B84B)
-                        else -> c.accent
+                var rv = 7000f
+                while (rv <= 9000f) {
+                    val ang = angleFor(rv)
+                    val bx = center.x + (radius + 2.dp.toPx()) * cos(ang).toFloat()
+                    val by = center.y + (radius + 2.dp.toPx()) * sin(ang).toFloat()
+                    drawPxRect(bx - px, by - px, px * 2, px * 2, Color(0xFFFF3B30).copy(alpha = 0.55f), px)
+                    rv += 120f
+                }
+
+                for (k in 0..9) {
+                    val value = k * 1000f
+                    val ang = angleFor(value)
+                    val tickColor = if (k >= 7) Color(0xFFFF3B30) else c.sub
+                    val isMajor = true
+                    val innerR = radius - (if (isMajor) 14.dp.toPx() else 8.dp.toPx())
+                    val x1 = center.x + innerR * cos(ang).toFloat()
+                    val y1 = center.y + innerR * sin(ang).toFloat()
+                    val x2 = center.x + radius * cos(ang).toFloat()
+                    val y2 = center.y + radius * sin(ang).toFloat()
+                    drawPxRect(x1 - px / 2, y1 - px / 2, px * 1.4f, px * 1.4f, tickColor, px)
+                    drawPxRect(x2 - px / 2, y2 - px / 2, px * 1.4f, px * 1.4f, tickColor, px)
+                    val steps = 4
+                    for (s in 1 until steps) {
+                        val t = s.toFloat() / steps
+                        val ix = x1 + (x2 - x1) * t
+                        val iy = y1 + (y2 - y1) * t
+                        drawPxRect(ix - px / 2, iy - px / 2, px, px, tickColor.copy(alpha = 0.6f), px)
                     }
-                    drawRect(
-                        color = segColor,
-                        topLeft = Offset(i * (segW + gap), 1.dp.toPx()),
-                        size = Size(segW, size.height - 2.dp.toPx())
-                    )
                 }
 
-                for (mark in listOf(7, 8, 9)) {
-                    val mx = mark * (segW + gap) - gap * 0.5f
-                    drawRect(
-                        color = Color(0xFFFF5A4F).copy(alpha = 0.85f),
-                        topLeft = Offset(mx, 0f),
-                        size = Size(1.dp.toPx(), size.height)
-                    )
+                val clamped = animatedSpent.coerceIn(0f, maxScale)
+                val needleAngle = angleFor(clamped)
+                val needleLen = radius - 16.dp.toPx()
+                val nx = center.x + needleLen * cos(needleAngle).toFloat()
+                val ny = center.y + needleLen * sin(needleAngle).toFloat()
+                val needleColor = if (clamped >= 7000f) Color(0xFFFF3B30) else c.accent
+
+                var t = 0f
+                while (t <= 1f) {
+                    val px2 = center.x + (nx - center.x) * t
+                    val py2 = center.y + (ny - center.y) * t
+                    drawPxRect(px2 - px, py2 - px, px * 2, px * 2, needleColor, px)
+                    t += 0.08f
                 }
+                drawPxRect(center.x - px * 1.5f, center.y - px * 1.5f, px * 3, px * 3, needleColor, px)
+            }
+            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Spacer(Modifier.height(18.dp))
+                Text(
+                    "${(animatedSpent / 1000f).let { String.format("%.1f", it) }}k",
+                    fontSize = 15.sp, fontWeight = FontWeight.Bold,
+                    color = if (animatedSpent >= 7000f) Color(0xFFFF3B30) else c.text
+                )
+                Text("spent", fontSize = 9.sp, color = c.sub)
             }
         }
     }
