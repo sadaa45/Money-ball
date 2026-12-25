@@ -59,6 +59,7 @@ enum class CatMood {
     NORMAL,
     THREAT,
     SAVINGS_FLEX_GUN,
+    SAVINGS_THROW_GUN,
     SAVINGS_THUMBS_UP
 }
 
@@ -140,7 +141,9 @@ class MainActivity : ComponentActivity() {
         var catMood by remember { mutableStateOf(CatMood.NORMAL) }
         var boatCycleProgress by remember { mutableFloatStateOf(0f) }
 
-        // If the user triggered a reaction near the end of the loop (> 0.85), wait until 0.15 of the next loop.
+        val gunThrowProgress = remember { Animatable(0f) }
+
+        // If triggered near the end of the loop (> 0.85), wait until 0.15 of the next loop.
         LaunchedEffect(pendingReaction, boatCycleProgress) {
             if (pendingReaction == PendingReaction.NONE) return@LaunchedEffect
             val nearEnd = boatCycleProgress > 0.85f
@@ -156,17 +159,25 @@ class MainActivity : ComponentActivity() {
             if (reactionCycle == 0 || activeReaction == PendingReaction.NONE) return@LaunchedEffect
             when (activeReaction) {
                 PendingReaction.THREAT -> {
+                    gunThrowProgress.snapTo(0f)
                     catMood = CatMood.THREAT
                     delay(BOAT_LOOP_MS)
                     catMood = CatMood.NORMAL
                     activeReaction = PendingReaction.NONE
                 }
                 PendingReaction.SAVINGS -> {
+                    gunThrowProgress.snapTo(0f)
                     catMood = CatMood.SAVINGS_FLEX_GUN
-                    delay(BOAT_LOOP_MS / 2)
+                    delay(BOAT_LOOP_MS * 0.22f.toLong())
+
+                    catMood = CatMood.SAVINGS_THROW_GUN
+                    gunThrowProgress.animateTo(1f, tween((BOAT_LOOP_MS * 0.43f).toInt(), easing = LinearEasing))
+
                     catMood = CatMood.SAVINGS_THUMBS_UP
-                    delay(BOAT_LOOP_MS / 2)
+                    delay(BOAT_LOOP_MS * 0.35f.toLong())
+
                     catMood = CatMood.NORMAL
+                    gunThrowProgress.snapTo(0f)
                     activeReaction = PendingReaction.NONE
                 }
                 PendingReaction.NONE -> Unit
@@ -285,6 +296,7 @@ class MainActivity : ComponentActivity() {
                     fishFraction = fraction,
                     surgeSignal = surgeSignal,
                     catMood = catMood,
+                    gunThrowProgress = gunThrowProgress.value,
                     reactionCycle = reactionCycle,
                     onCycleProgress = { boatCycleProgress = it },
                     modifier = Modifier.fillMaxWidth()
@@ -347,6 +359,7 @@ class MainActivity : ComponentActivity() {
         fishFraction: Float,
         surgeSignal: Int,
         catMood: CatMood,
+        gunThrowProgress: Float,
         reactionCycle: Int,
         onCycleProgress: (Float) -> Unit,
         modifier: Modifier = Modifier
@@ -465,6 +478,49 @@ class MainActivity : ComponentActivity() {
                     val boatH = 112.dp.toPx()
                     translate(left = boatX - boatW * 0.52f, top = boatY - boatH * 0.76f) {
                         drawCartoonBoatScene(boatW, boatH, bobPhase, wavePhase, catMood, recoil.value, c)
+                    }
+                }
+
+                // Thrown gun arc & underwater to-and-fro sinking motion
+                if (catMood == CatMood.SAVINGS_THROW_GUN) {
+                    val startX = boatX + 22.dp.toPx()
+                    val startY = boatY - 24.dp.toPx()
+                    val splashX = boatX + 74.dp.toPx()
+                    val splashY = waterLine + 10.dp.toPx()
+
+                    if (gunThrowProgress < 0.36f) {
+                        val t = gunThrowProgress / 0.36f
+                        val gx = startX + (splashX - startX) * t
+                        val arcLift = sin(t * Math.PI).toFloat() * 34.dp.toPx()
+                        val gy = startY + (splashY - startY) * t - arcLift
+                        drawCartoonPistol(
+                            origin = Offset(gx, gy),
+                            angleDeg = -45f + t * 140f,
+                            ink = Color(0xFF1A2228)
+                        )
+                    } else {
+                        val sinkT = ((gunThrowProgress - 0.36f) / 0.64f).coerceIn(0f, 1f)
+                        val sway = sin(sinkT * Math.PI * 5.0).toFloat() * 14.dp.toPx() * (1f - sinkT * 0.35f)
+                        val gy = splashY + sinkT * (h - splashY - 14.dp.toPx())
+                        val gx = splashX + sway
+                        val tiltAngle = sin(sinkT * Math.PI * 5.0).toFloat() * 28f
+
+                        // Small splash ring when entering water
+                        if (sinkT < 0.25f) {
+                            val ringAlpha = (1f - sinkT / 0.25f) * 0.65f
+                            drawOval(
+                                color = Color.White.copy(alpha = ringAlpha),
+                                topLeft = Offset(splashX - 18.dp.toPx(), splashY - 4.dp.toPx()),
+                                size = Size(36.dp.toPx(), 10.dp.toPx()),
+                                style = Stroke(width = 2.dp.toPx())
+                            )
+                        }
+
+                        drawCartoonPistol(
+                            origin = Offset(gx, gy),
+                            angleDeg = tiltAngle,
+                            ink = Color(0xFF1A2228).copy(alpha = 0.85f)
+                        )
                     }
                 }
 
@@ -646,7 +702,7 @@ class MainActivity : ComponentActivity() {
         }
         drawOval(ink, Offset(catX - 18.dp.toPx(), catY - 15.dp.toPx()), Size(36.dp.toPx(), 27.dp.toPx()), style = Stroke(1.8.dp.toPx()))
 
-        // Eyes (stern brows during threat/flex, happy arcs on thumbs-up)
+        // Eyes
         if (catMood == CatMood.SAVINGS_THUMBS_UP) {
             drawArc(ink, 180f, 180f, false, Offset(catX - 10.dp.toPx(), catY - 4.dp.toPx()), Size(7.dp.toPx(), 6.dp.toPx()), style = Stroke(2.dp.toPx(), cap = StrokeCap.Round))
             drawArc(ink, 180f, 180f, false, Offset(catX + 3.dp.toPx(), catY - 4.dp.toPx()), Size(7.dp.toPx(), 6.dp.toPx()), style = Stroke(2.dp.toPx(), cap = StrokeCap.Round))
@@ -687,6 +743,10 @@ class MainActivity : ComponentActivity() {
                 drawCartoonPistol(origin = Offset(catX + 13.dp.toPx(), catY + 2.dp.toPx()), angleDeg = -58f - recoil * 14f, ink = ink)
                 drawCircle(catCream, radius = 4.5.dp.toPx(), center = Offset(catX + 13.dp.toPx(), catY + 5.dp.toPx()))
                 drawCircle(catCream, radius = 4.5.dp.toPx(), center = Offset(catX - 11.dp.toPx(), catY + 4.dp.toPx()))
+            }
+            CatMood.SAVINGS_THROW_GUN -> {
+                drawCircle(catCream, radius = 4.5.dp.toPx(), center = Offset(catX - 10.dp.toPx(), deckY - 1.dp.toPx()))
+                drawCircle(catCream, radius = 4.5.dp.toPx(), center = Offset(catX + 14.dp.toPx(), catY + 2.dp.toPx()))
             }
             CatMood.SAVINGS_THUMBS_UP -> {
                 drawCircle(catCream, radius = 4.5.dp.toPx(), center = Offset(catX - 10.dp.toPx(), deckY - 1.dp.toPx()))
