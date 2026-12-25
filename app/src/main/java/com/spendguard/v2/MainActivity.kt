@@ -1,5 +1,6 @@
 package com.spendguard.v2
 
+import android.graphics.Paint
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -21,6 +22,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.*
@@ -423,7 +425,7 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    // ---------- Circular pixel RPM-style spend gauge, with metallic bezel ----------
+    // ---------- Circular pixel RPM-style spend gauge, with metallic bezel and printed numbers ----------
     @Composable
     fun PixelRpmGauge(spent: Long, c: Palette, modifier: Modifier = Modifier) {
         val animatedSpent by animateFloatAsState(
@@ -441,14 +443,11 @@ class MainActivity : ComponentActivity() {
                 val bezelThickness = 12.dp.toPx()
                 val radius = outerR - bezelThickness
 
-                // metallic casing: layered rings for a brushed-steel look
+                // metallic casing
                 drawCircle(Color(0xFF3A3F45), radius = outerR, center = center)
                 drawCircle(
                     Brush.sweepGradient(
-                        listOf(
-                            Color(0xFF6B7178), Color(0xFFB8BEC4), Color(0xFF888E95),
-                            Color(0xFFDADEE2), Color(0xFF6B7178)
-                        ),
+                        listOf(Color(0xFF6B7178), Color(0xFFB8BEC4), Color(0xFF888E95), Color(0xFFDADEE2), Color(0xFF6B7178)),
                         center = center
                     ),
                     radius = outerR, center = center, style = Stroke(bezelThickness)
@@ -458,38 +457,49 @@ class MainActivity : ComponentActivity() {
 
                 fun angleFor(value: Float) = Math.toRadians((startAngle + (value / maxScale) * sweep).toDouble())
 
+                // redline band 7k-9k
                 var rv = 7000f
                 while (rv <= 9000f) {
                     val ang = angleFor(rv)
-                    val bx = center.x + (radius + 2.dp.toPx()) * cos(ang).toFloat()
-                    val by = center.y + (radius + 2.dp.toPx()) * sin(ang).toFloat()
+                    val bx = center.x + (radius - 2.dp.toPx()) * cos(ang).toFloat()
+                    val by = center.y + (radius - 2.dp.toPx()) * sin(ang).toFloat()
                     drawPxRect(bx - px, by - px, px * 2, px * 2, Color(0xFFFF3B30).copy(alpha = 0.55f), px)
                     rv += 120f
                 }
 
+                // tick marks + printed integer labels (0..9)
+                val labelPaint = Paint().apply {
+                    isAntiAlias = true
+                    textAlign = Paint.Align.CENTER
+                    textSize = 15.sp.toPx()
+                    isFakeBoldText = true
+                }
                 for (k in 0..9) {
                     val value = k * 1000f
                     val ang = angleFor(value)
                     val tickColor = if (k >= 7) Color(0xFFFF3B30) else c.sub
-                    val innerR = radius - 14.dp.toPx()
-                    val x1 = center.x + innerR * cos(ang).toFloat()
-                    val y1 = center.y + innerR * sin(ang).toFloat()
+                    val innerR = radius - 10.dp.toPx()
                     val x2 = center.x + radius * cos(ang).toFloat()
                     val y2 = center.y + radius * sin(ang).toFloat()
+                    val x1 = center.x + innerR * cos(ang).toFloat()
+                    val y1 = center.y + innerR * sin(ang).toFloat()
                     drawPxRect(x1 - px / 2, y1 - px / 2, px * 1.4f, px * 1.4f, tickColor, px)
                     drawPxRect(x2 - px / 2, y2 - px / 2, px * 1.4f, px * 1.4f, tickColor, px)
-                    val steps = 4
-                    for (s in 1 until steps) {
-                        val t = s.toFloat() / steps
-                        val ix = x1 + (x2 - x1) * t
-                        val iy = y1 + (y2 - y1) * t
-                        drawPxRect(ix - px / 2, iy - px / 2, px, px, tickColor.copy(alpha = 0.6f), px)
-                    }
+
+                    // printed number, further inside the ticks
+                    val labelR = radius - 26.dp.toPx()
+                    val lx = center.x + labelR * cos(ang).toFloat()
+                    val ly = center.y + labelR * sin(ang).toFloat()
+                    labelPaint.color = (if (k >= 7) Color(0xFFFF3B30) else c.text).toArgb()
+                    drawContext.canvas.nativeCanvas.drawText(
+                        "$k", lx, ly + labelPaint.textSize / 3f, labelPaint
+                    )
                 }
 
+                // needle
                 val clamped = animatedSpent.coerceIn(0f, maxScale)
                 val needleAngle = angleFor(clamped)
-                val needleLen = radius - 16.dp.toPx()
+                val needleLen = radius - 40.dp.toPx()
                 val nx = center.x + needleLen * cos(needleAngle).toFloat()
                 val ny = center.y + needleLen * sin(needleAngle).toFloat()
                 val needleColor = if (clamped >= 7000f) Color(0xFFFF3B30) else c.accent
@@ -504,7 +514,7 @@ class MainActivity : ComponentActivity() {
                 drawPxRect(center.x - px * 1.5f, center.y - px * 1.5f, px * 3, px * 3, needleColor, px)
             }
             Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Spacer(Modifier.height(18.dp))
+                Spacer(Modifier.height(42.dp))
                 Text(
                     "${(animatedSpent / 1000f).let { String.format("%.1f", it) }}k",
                     fontSize = 15.sp, fontWeight = FontWeight.Bold,
