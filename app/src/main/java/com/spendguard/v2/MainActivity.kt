@@ -53,12 +53,19 @@ val LightPalette = Palette(
 )
 
 const val MONTHLY_BUDGET = 7000L
+const val BOAT_LOOP_MS = 11500L
 
 enum class CatMood {
     NORMAL,
     THREAT,
     SAVINGS_FLEX_GUN,
     SAVINGS_THUMBS_UP
+}
+
+enum class PendingReaction {
+    NONE,
+    THREAT,
+    SAVINGS
 }
 
 data class Item(val id: Long, val name: String, val amount: Long, val bill: Boolean, val paid: Boolean = false)
@@ -126,23 +133,43 @@ class MainActivity : ComponentActivity() {
         var savingsOpen by remember { mutableStateOf(false) }
         var deleting by remember { mutableStateOf<Item?>(null) }
         var surgeSignal by remember { mutableIntStateOf(0) }
-        var reactionTick by remember { mutableIntStateOf(0) }
-        var catMood by remember { mutableStateOf(CatMood.NORMAL) }
 
-        LaunchedEffect(reactionTick) {
-            if (reactionTick == 0) return@LaunchedEffect
-            when (catMood) {
-                CatMood.THREAT -> {
-                    delay(2400)
-                    if (reactionTick == reactionTick) catMood = CatMood.NORMAL
-                }
-                CatMood.SAVINGS_FLEX_GUN -> {
-                    delay(1150)
-                    catMood = CatMood.SAVINGS_THUMBS_UP
-                    delay(2200)
+        var pendingReaction by remember { mutableStateOf(PendingReaction.NONE) }
+        var activeReaction by remember { mutableStateOf(PendingReaction.NONE) }
+        var reactionCycle by remember { mutableIntStateOf(0) }
+        var catMood by remember { mutableStateOf(CatMood.NORMAL) }
+        var boatCycleProgress by remember { mutableFloatStateOf(0f) }
+
+        // If the user triggered a reaction near the end of the loop (> 0.85), wait until 0.15 of the next loop.
+        LaunchedEffect(pendingReaction, boatCycleProgress) {
+            if (pendingReaction == PendingReaction.NONE) return@LaunchedEffect
+            val nearEnd = boatCycleProgress > 0.85f
+            val canStartNow = !nearEnd && (boatCycleProgress >= 0.15f || activeReaction == PendingReaction.NONE)
+            if (canStartNow) {
+                activeReaction = pendingReaction
+                pendingReaction = PendingReaction.NONE
+                reactionCycle++
+            }
+        }
+
+        LaunchedEffect(reactionCycle) {
+            if (reactionCycle == 0 || activeReaction == PendingReaction.NONE) return@LaunchedEffect
+            when (activeReaction) {
+                PendingReaction.THREAT -> {
+                    catMood = CatMood.THREAT
+                    delay(BOAT_LOOP_MS)
                     catMood = CatMood.NORMAL
+                    activeReaction = PendingReaction.NONE
                 }
-                else -> Unit
+                PendingReaction.SAVINGS -> {
+                    catMood = CatMood.SAVINGS_FLEX_GUN
+                    delay(BOAT_LOOP_MS / 2)
+                    catMood = CatMood.SAVINGS_THUMBS_UP
+                    delay(BOAT_LOOP_MS / 2)
+                    catMood = CatMood.NORMAL
+                    activeReaction = PendingReaction.NONE
+                }
+                PendingReaction.NONE -> Unit
             }
         }
 
@@ -253,7 +280,15 @@ class MainActivity : ComponentActivity() {
                 }
 
                 // ---- Fixed footer: ocean + detailed cartoon boat ----
-                OceanScene(c, fraction, surgeSignal, catMood, reactionTick, Modifier.fillMaxWidth())
+                OceanScene(
+                    c = c,
+                    fishFraction = fraction,
+                    surgeSignal = surgeSignal,
+                    catMood = catMood,
+                    reactionCycle = reactionCycle,
+                    onCycleProgress = { boatCycleProgress = it },
+                    modifier = Modifier.fillMaxWidth()
+                )
             }
         }
 
@@ -262,8 +297,7 @@ class MainActivity : ComponentActivity() {
             { adding = false }) { name, amount ->
             setItems(items + Item(System.currentTimeMillis(), name, amount, bills))
             if (!bills) {
-                catMood = CatMood.THREAT
-                reactionTick++
+                pendingReaction = PendingReaction.THREAT
             }
             adding = false
         }
@@ -271,8 +305,7 @@ class MainActivity : ComponentActivity() {
             onAdd = { newValue ->
                 setSavings(newValue)
                 surgeSignal++
-                catMood = CatMood.SAVINGS_FLEX_GUN
-                reactionTick++
+                pendingReaction = PendingReaction.SAVINGS
                 savingsOpen = false
             },
             onSubtract = { newValue -> setSavings(newValue); savingsOpen = false }
@@ -314,16 +347,22 @@ class MainActivity : ComponentActivity() {
         fishFraction: Float,
         surgeSignal: Int,
         catMood: CatMood,
-        reactionTick: Int,
+        reactionCycle: Int,
+        onCycleProgress: (Float) -> Unit,
         modifier: Modifier = Modifier
     ) {
         val infinite = rememberInfiniteTransition(label = "ocean")
 
-        val boatProgress by infinite.animateFloat(
-            initialValue = -0.22f, targetValue = 1.22f,
-            animationSpec = infiniteRepeatable(tween(11500, easing = LinearEasing), RepeatMode.Restart),
-            label = "boatProgress"
+        val cycleProgress by infinite.animateFloat(
+            initialValue = 0f, targetValue = 1f,
+            animationSpec = infiniteRepeatable(tween(BOAT_LOOP_MS.toInt(), easing = LinearEasing), RepeatMode.Restart),
+            label = "cycleProgress"
         )
+        LaunchedEffect(cycleProgress) {
+            onCycleProgress(cycleProgress)
+        }
+
+        val boatProgress = -0.22f + cycleProgress * 1.44f
         val bobPhase by infinite.animateFloat(
             initialValue = 0f, targetValue = (2 * Math.PI).toFloat(),
             animationSpec = infiniteRepeatable(tween(1500, easing = LinearEasing), RepeatMode.Restart),
@@ -336,8 +375,8 @@ class MainActivity : ComponentActivity() {
         )
 
         val recoil = remember { Animatable(0f) }
-        LaunchedEffect(reactionTick) {
-            if (reactionTick == 0) return@LaunchedEffect
+        LaunchedEffect(reactionCycle) {
+            if (reactionCycle == 0) return@LaunchedEffect
             if (catMood == CatMood.THREAT || catMood == CatMood.SAVINGS_FLEX_GUN) {
                 recoil.snapTo(1f)
                 recoil.animateTo(0f, tween(380, easing = FastOutSlowInEasing))
@@ -645,13 +684,11 @@ class MainActivity : ComponentActivity() {
                 drawCircle(catCream, radius = 4.5.dp.toPx(), center = Offset(catX + 13.dp.toPx(), catY + 9.dp.toPx()))
             }
             CatMood.SAVINGS_FLEX_GUN -> {
-                // Flexing the gun upward
                 drawCartoonPistol(origin = Offset(catX + 13.dp.toPx(), catY + 2.dp.toPx()), angleDeg = -58f - recoil * 14f, ink = ink)
                 drawCircle(catCream, radius = 4.5.dp.toPx(), center = Offset(catX + 13.dp.toPx(), catY + 5.dp.toPx()))
                 drawCircle(catCream, radius = 4.5.dp.toPx(), center = Offset(catX - 11.dp.toPx(), catY + 4.dp.toPx()))
             }
             CatMood.SAVINGS_THUMBS_UP -> {
-                // Gun put away; thumbs up paw raised
                 drawCircle(catCream, radius = 4.5.dp.toPx(), center = Offset(catX - 10.dp.toPx(), deckY - 1.dp.toPx()))
                 val px = catX + 14.dp.toPx()
                 val py = catY + 4.dp.toPx()
@@ -687,14 +724,12 @@ class MainActivity : ComponentActivity() {
 
     private fun DrawScope.drawCartoonPistol(origin: Offset, angleDeg: Float, ink: Color) {
         rotate(degrees = angleDeg, pivot = origin) {
-            // Slide
             drawRoundRect(
                 color = Color(0xFF4A5560),
                 topLeft = Offset(origin.x, origin.y - 5.dp.toPx()),
                 size = Size(18.dp.toPx(), 6.5.dp.toPx()),
                 cornerRadius = CornerRadius(2.dp.toPx(), 2.dp.toPx())
             )
-            // Grip
             val grip = Path().apply {
                 moveTo(origin.x + 1.dp.toPx(), origin.y + 1.dp.toPx())
                 lineTo(origin.x + 7.dp.toPx(), origin.y + 1.dp.toPx())
