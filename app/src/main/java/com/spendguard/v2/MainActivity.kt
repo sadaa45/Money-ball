@@ -31,4 +31,4 @@ val Coral = Color(0xFFFF7B6B)
 val Paper = Color(0xFFF1F6F2)
 val Slate = Color(0xFF99A8C5)
 
-data class Item(val id: Long, val name: String, val amount: Long, val bill: Boolean,
+data class Item(val id: Long, val name: String, val amount: Long, val bill: Boolean, val paid: Boolean = false)
