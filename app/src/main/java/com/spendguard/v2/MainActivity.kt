@@ -25,6 +25,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
 import kotlinx.coroutines.delay
 import kotlin.math.cos
@@ -115,7 +116,7 @@ enum class PendingReaction { NONE, EXPENSE, SAVINGS }
 
 data class Item(val id: Long, val name: String, val amount: Long, val bill: Boolean, val paid: Boolean = false)
 
-fun rs(n: Long) = "Rs %,d".format(n)
+fun rs(n: Long) = "Rs %,d".format(Locale.US, n)
 fun now(pattern: String, time: Long = System.currentTimeMillis()): String =
     SimpleDateFormat(pattern, Locale.US).format(Date(time))
 
@@ -146,8 +147,12 @@ class MainActivity : ComponentActivity() {
         }
         fun save() {
             val a = JSONArray()
-            items.forEach { a.put(JSONObject().put("id", it.id).put("name", it.name)
-                .put("amount", it.amount).put("bill", it.bill).put("paid", it.paid)) }
+            items.forEach {
+                a.put(
+                    JSONObject().put("id", it.id).put("name", it.name)
+                        .put("amount", it.amount).put("bill", it.bill).put("paid", it.paid)
+                )
+            }
             prefs.edit().putString("month", month).putString("items", a.toString())
                 .putLong("budget", budget).putLong("savings", savings)
                 .putBoolean("dark", dark).putInt("carIndex", carIndex).apply()
@@ -161,10 +166,11 @@ class MainActivity : ComponentActivity() {
             }
         }
 
-        MaterialTheme(colorScheme = if (dark)
-            darkColorScheme(primary = c.accent, onPrimary = c.onAccent, background = c.bg, surface = c.card, onSurface = c.text)
-        else
-            lightColorScheme(primary = c.accent, onPrimary = c.onAccent, background = c.bg, surface = c.card, onSurface = c.text)
+        MaterialTheme(
+            colorScheme = if (dark)
+                darkColorScheme(primary = c.accent, onPrimary = c.onAccent, background = c.bg, surface = c.card, onSurface = c.text)
+            else
+                lightColorScheme(primary = c.accent, onPrimary = c.onAccent, background = c.bg, surface = c.card, onSurface = c.text)
         ) {
             Surface(Modifier.fillMaxSize(), color = c.bg) {
                 val nextIndex = (carIndex + 1) % models.size
@@ -245,14 +251,14 @@ class MainActivity : ComponentActivity() {
         }
 
         val bills = tab == 1
-        val spent = items.filter { !it.bill }.sumOf { it.amount }
-        val reserved = items.filter { it.bill }.sumOf { it.amount }
+        val spent by remember(items) { derivedStateOf { items.filter { !it.bill }.sumOf { it.amount } } }
+        val reserved by remember(items) { derivedStateOf { items.filter { it.bill }.sumOf { it.amount } } }
+        val shown by remember(items, bills) { derivedStateOf { items.filter { it.bill == bills }.reversed() } }
         val free = budget - spent - reserved
-        val cal = Calendar.getInstance()
+        val cal = remember { Calendar.getInstance() }
         val totalDays = cal.getActualMaximum(Calendar.DAY_OF_MONTH)
-        val daysLeft = totalDays - cal.get(Calendar.DAY_OF_MONTH) + 1
+        val daysLeft = (totalDays - cal.get(Calendar.DAY_OF_MONTH) + 1).coerceAtLeast(1)
 
-        // ---- Scroll-driven CTA fade ----
         val listState = rememberLazyListState()
         val fadeDistancePx = with(LocalDensity.current) { 220.dp.toPx() }
         val rawProgress by remember {
@@ -267,37 +273,56 @@ class MainActivity : ComponentActivity() {
             Column(Modifier.fillMaxSize()) {
 
                 // ---- Fixed header ----
-                Column(Modifier.padding(24.dp, 20.dp, 24.dp, 0.dp)) {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Column(Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(
+                            Modifier.weight(1f).padding(end = 8.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
                             PopSurface(
                                 onClick = { budgetOpen = true }, shape = RoundedCornerShape(10.dp),
                                 color = c.card, border = BorderStroke(1.dp, c.divider), pressedScale = 0.92f
                             ) {
-                                Text("Budget · ${rs(budget)}", fontSize = 11.sp, fontWeight = FontWeight.SemiBold,
-                                    color = c.accent, modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp))
+                                Text(
+                                    "Budget · ${rs(budget)}",
+                                    fontSize = 11.sp, fontWeight = FontWeight.SemiBold,
+                                    color = c.accent, maxLines = 1, softWrap = false,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                )
                             }
-                            Text(now("MMMM yyyy"), fontSize = 13.sp, color = c.sub)
-                            Text("Money Meter", fontWeight = FontWeight.SemiBold, fontSize = 15.sp, color = c.text)
+                            Text(now("MMMM yyyy"), fontSize = 12.sp, color = c.sub, maxLines = 1, softWrap = false)
+                            Text("Money Meter", fontWeight = FontWeight.SemiBold, fontSize = 15.sp, color = c.text, maxLines = 1, softWrap = false)
                         }
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                            PopSurface(onClick = { savingsOpen = true }, modifier = Modifier.size(40.dp),
-                                shape = CircleShape, color = c.gold, pressedScale = 0.88f) { Text("🪙", fontSize = 18.sp) }
-                            PopSurface(onClick = toggleDark, modifier = Modifier.size(40.dp),
-                                shape = CircleShape, color = c.card, pressedScale = 0.88f) { Text(if (dark) "☀" else "🌙", fontSize = 18.sp) }
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                             PopSurface(
-                                onClick = cycleCar, modifier = Modifier.height(40.dp), shape = RoundedCornerShape(20.dp),
+                                onClick = { savingsOpen = true }, modifier = Modifier.size(38.dp),
+                                shape = CircleShape, color = c.gold, pressedScale = 0.88f
+                            ) { Text("🪙", fontSize = 17.sp) }
+                            PopSurface(
+                                onClick = toggleDark, modifier = Modifier.size(38.dp),
+                                shape = CircleShape, color = c.card, pressedScale = 0.88f
+                            ) { Text(if (dark) "☀" else "🌙", fontSize = 17.sp) }
+                            PopSurface(
+                                onClick = cycleCar, modifier = Modifier.height(38.dp), shape = RoundedCornerShape(19.dp),
                                 color = c.card, border = BorderStroke(1.dp, nextCarModel.highlight.copy(alpha = 0.65f)), pressedScale = 0.92f
                             ) {
-                                Row(modifier = Modifier.padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                                    Text("🚗", fontSize = 15.sp)
-                                    Text(nextCarModel.shortName, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = c.text)
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 9.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Text("🚗", fontSize = 14.sp)
+                                    Text(nextCarModel.shortName, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = c.text, maxLines = 1, softWrap = false)
                                 }
                             }
                         }
                     }
-                    Spacer(Modifier.height(14.dp))
+                    Spacer(Modifier.height(12.dp))
                     PopSurface(
                         onClick = { adding = true },
                         modifier = Modifier.fillMaxWidth().graphicsLayer { alpha = buttonAlpha },
@@ -305,9 +330,11 @@ class MainActivity : ComponentActivity() {
                         color = if (bills) c.gold else c.accent,
                         pressedScale = 0.97f
                     ) {
-                        Box(Modifier.padding(0.dp, 14.dp), contentAlignment = Alignment.Center) {
-                            Text(if (bills) "+ Reserve money" else "+ Add expense",
-                                fontWeight = FontWeight.Bold, fontSize = 14.sp, color = c.onAccent)
+                        Box(Modifier.padding(vertical = 13.dp), contentAlignment = Alignment.Center) {
+                            Text(
+                                if (bills) "+ Reserve money" else "+ Add expense",
+                                fontWeight = FontWeight.Bold, fontSize = 14.sp, color = c.onAccent, maxLines = 1, softWrap = false
+                            )
                         }
                     }
                 }
@@ -316,70 +343,115 @@ class MainActivity : ComponentActivity() {
                 LazyColumn(
                     modifier = Modifier.weight(1f),
                     state = listState,
-                    contentPadding = PaddingValues(24.dp, 18.dp, 24.dp, 16.dp),
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    item {
-                        Column {
-                            Row(
-                                Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(16.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                PixelRpmGauge(spent = spent, c = c)
-                                Column(Modifier.weight(1f).height(200.dp), verticalArrangement = Arrangement.SpaceBetween) {
-                                    Column {
-                                        Text("Free to spend", fontSize = 13.sp, color = c.sub)
-                                        val animatedFree by animateIntAsState(free.toInt(), tween(600), label = "free")
-                                        Text(rs(animatedFree.toLong()), fontSize = 36.sp, fontWeight = FontWeight.ExtraBold,
-                                            color = if (free < 0) c.coral else c.text)
-                                        Text(if (free < 0) "You are over budget"
-                                            else "${rs(if (daysLeft > 0) free / daysLeft else free)} a day · $daysLeft days left",
-                                            fontSize = 13.sp, color = c.accent)
-                                    }
-                                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                        DayDial(daysLeft, totalDays, c)
-                                        Text("Days remaining this month, at your current pace.",
-                                            fontSize = 12.sp, color = c.sub, modifier = Modifier.width(130.dp))
+                    item(key = "summary") {
+                        Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                            BoxWithConstraints(Modifier.fillMaxWidth()) {
+                                val compact = maxWidth < 360.dp
+                                val gaugeSize = if (compact) 118.dp else 138.dp
+                                val freeFontSize = when {
+                                    free < -99999 || free > 999999 -> 24.sp
+                                    compact -> 28.sp
+                                    else -> 32.sp
+                                }
+
+                                Row(
+                                    Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    PixelRpmGauge(
+                                        spent = spent,
+                                        c = c,
+                                        modifier = Modifier.size(gaugeSize)
+                                    )
+                                    Column(
+                                        Modifier.weight(1f),
+                                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                                    ) {
+                                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                            Text("Free to spend", fontSize = 12.sp, color = c.sub, maxLines = 1, softWrap = false)
+                                            val animatedFree by animateIntAsState(free.toInt().coerceIn(-99999999, 99999999), tween(600), label = "free")
+                                            Text(
+                                                rs(animatedFree.toLong()),
+                                                fontSize = freeFontSize,
+                                                fontWeight = FontWeight.ExtraBold,
+                                                color = if (free < 0) c.coral else c.text,
+                                                maxLines = 1,
+                                                softWrap = false,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                            Text(
+                                                if (free < 0) "You are over budget"
+                                                else "${rs(free / daysLeft)} a day · $daysLeft days left",
+                                                fontSize = 12.sp,
+                                                color = c.accent,
+                                                maxLines = 1,
+                                                softWrap = false,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                        ) {
+                                            DayDial(daysLeft, totalDays, c)
+                                            Text(
+                                                "Days left at current pace.",
+                                                fontSize = 11.sp,
+                                                color = c.sub,
+                                                modifier = Modifier.weight(1f)
+                                            )
+                                        }
                                     }
                                 }
                             }
-                            Spacer(Modifier.height(24.dp))
-                            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(c.card).padding(14.dp, 14.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween) {
-                                Stat("Spent", rs(spent), c.coral, c)
+
+                            Row(
+                                Modifier.fillMaxWidth().height(IntrinsicSize.Min)
+                                    .clip(RoundedCornerShape(16.dp)).background(c.card).padding(horizontal = 12.dp, vertical = 12.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Stat("Spent", rs(spent), c.coral, c, Modifier.weight(1f))
                                 Box(Modifier.width(1.dp).fillMaxHeight().background(c.divider))
-                                Stat("Reserved bills", rs(reserved), c.gold, c)
+                                Stat("Reserved", rs(reserved), c.gold, c, Modifier.weight(1f).padding(horizontal = 8.dp))
                                 Box(Modifier.width(1.dp).fillMaxHeight().background(c.divider))
-                                Stat("Savings", rs(savings), c.gold, c, onClick = { savingsOpen = true })
+                                Stat("Savings", rs(savings), c.gold, c, Modifier.weight(1f).padding(start = 8.dp), onClick = { savingsOpen = true })
                             }
-                            Spacer(Modifier.height(20.dp))
+
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                                 PillTab("Spending", tab == 0, c) { tab = 0 }
                                 PillTab("Reserved bills", tab == 1, c) { tab = 1 }
                             }
-                            Spacer(Modifier.height(14.dp))
                         }
                     }
-                    val shown = items.filter { it.bill == bills }.reversed()
-                    if (shown.isEmpty()) item {
-                        Text(if (bills) "Add your gym fee, extras or savings to set that money aside."
+
+                    if (shown.isEmpty()) item(key = "empty") {
+                        Text(
+                            if (bills) "Add your gym fee, extras or savings to set that money aside."
                             else "Nothing spent yet. Add your first expense.",
-                            Modifier.padding(4.dp, 12.dp), color = c.sub, fontSize = 13.sp)
+                            Modifier.padding(horizontal = 4.dp, vertical = 12.dp),
+                            color = c.sub, fontSize = 13.sp
+                        )
                     }
                     items(shown, key = { it.id }) { x ->
                         Row(
                             Modifier.fillMaxWidth()
                                 .clip(RoundedCornerShape(14.dp)).background(c.card)
-                                .clickable { deleting = x }.padding(16.dp),
+                                .clickable { deleting = x }.padding(14.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Column(Modifier.weight(1f)) {
-                                Text(x.name, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, color = c.text)
-                                Text(if (!x.bill) now("d MMM, h:mm a", x.id) else if (x.paid) "Paid" else "Set aside",
-                                    fontSize = 11.sp, color = c.sub)
+                            Column(Modifier.weight(1f).padding(end = 8.dp)) {
+                                Text(x.name, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(
+                                    if (!x.bill) now("d MMM, h:mm a", x.id) else if (x.paid) "Paid" else "Set aside",
+                                    fontSize = 11.sp, color = c.sub, maxLines = 1, softWrap = false
+                                )
                             }
-                            Text(rs(x.amount), fontWeight = FontWeight.Bold, fontSize = 15.sp, color = c.text)
+                            Text(rs(x.amount), fontWeight = FontWeight.Bold, fontSize = 14.sp, color = c.text, maxLines = 1, softWrap = false)
                             if (x.bill) Checkbox(x.paid, { p ->
                                 setItems(items.map { if (it.id == x.id) it.copy(paid = p) else it })
                             })
@@ -403,9 +475,11 @@ class MainActivity : ComponentActivity() {
             }
         }
 
-        if (adding) Entry(c, if (bills) "Reserve money" else "Add expense", true,
+        if (adding) Entry(
+            c, if (bills) "Reserve money" else "Add expense", true,
             if (bills) listOf("Gym fee", "Extras", "Savings") else listOf("Food", "Transport", "Internet"),
-            { adding = false }) { name, amount ->
+            { adding = false }
+        ) { name, amount ->
             setItems(items + Item(System.currentTimeMillis(), name, amount, bills))
             if (!bills) pendingReaction = PendingReaction.EXPENSE
             adding = false
@@ -416,35 +490,45 @@ class MainActivity : ComponentActivity() {
             onSubtract = { newValue -> setBudget(newValue); budgetOpen = false },
             onReset = { setBudget(MONTHLY_BUDGET); budgetOpen = false }
         )
-        if (savingsOpen) SavingsEntry(c, savings, { savingsOpen = false },
+        if (savingsOpen) SavingsEntry(
+            c, savings, { savingsOpen = false },
             onAdd = { newValue -> setSavings(newValue); surgeSignal++; pendingReaction = PendingReaction.SAVINGS; savingsOpen = false },
             onSubtract = { newValue -> setSavings(newValue); savingsOpen = false }
         )
         deleting?.let { x ->
-            AlertDialog({ deleting = null },
+            AlertDialog(
+                { deleting = null },
                 title = { Text("Delete ${x.name}?") },
                 text = { Text("${rs(x.amount)} will go back to free money.") },
                 confirmButton = { TextButton({ setItems(items - x); deleting = null }) { Text("Delete", color = c.coral) } },
-                dismissButton = { TextButton({ deleting = null }) { Text("Keep") } })
+                dismissButton = { TextButton({ deleting = null }) { Text("Keep") } }
+            )
         }
     }
 
-    // ---------- Circular pixel RPM-style spend gauge, with metallic bezel and printed numbers ----------
+    // ---------- Circular pixel RPM-style spend gauge, needle only ----------
     @Composable
     fun PixelRpmGauge(spent: Long, c: Palette, modifier: Modifier = Modifier) {
         val animatedSpent by animateFloatAsState(
             targetValue = spent.coerceAtLeast(0L).toFloat(), animationSpec = tween(450), label = "rpmSpend"
         )
+        val labelPaint = remember {
+            Paint().apply {
+                isAntiAlias = true
+                textAlign = Paint.Align.CENTER
+                isFakeBoldText = true
+            }
+        }
         val maxScale = 9000f
         val startAngle = 135f
         val sweep = 270f
 
-        Box(modifier.size(148.dp), contentAlignment = Alignment.Center) {
+        Box(modifier, contentAlignment = Alignment.Center) {
             Canvas(Modifier.fillMaxSize()) {
-                val px = 2.5.dp.toPx()
+                val px = (size.minDimension * 0.017f).coerceAtLeast(1.8f)
                 val center = Offset(size.width / 2f, size.height / 2f)
-                val outerR = size.width / 2f - 4.dp.toPx()
-                val bezelThickness = 12.dp.toPx()
+                val outerR = size.minDimension / 2f - 3.dp.toPx()
+                val bezelThickness = (outerR * 0.17f).coerceAtLeast(6.dp.toPx())
                 val radius = outerR - bezelThickness
 
                 drawCircle(Color(0xFF3A3F45), radius = outerR, center = center)
@@ -466,20 +550,15 @@ class MainActivity : ComponentActivity() {
                     val bx = center.x + (radius - 2.dp.toPx()) * cos(ang).toFloat()
                     val by = center.y + (radius - 2.dp.toPx()) * sin(ang).toFloat()
                     drawPxRect(bx - px, by - px, px * 2, px * 2, Color(0xFFFF3B30).copy(alpha = 0.55f), px)
-                    rv += 120f
+                    rv += 140f
                 }
 
-                val labelPaint = Paint().apply {
-                    isAntiAlias = true
-                    textAlign = Paint.Align.CENTER
-                    textSize = 15.sp.toPx()
-                    isFakeBoldText = true
-                }
+                labelPaint.textSize = (radius * 0.27f).coerceIn(10f, 38f)
                 for (k in 0..9) {
                     val value = k * 1000f
                     val ang = angleFor(value)
                     val tickColor = if (k >= 7) Color(0xFFFF3B30) else c.sub
-                    val innerR = radius - 10.dp.toPx()
+                    val innerR = radius - radius * 0.15f
                     val x2 = center.x + radius * cos(ang).toFloat()
                     val y2 = center.y + radius * sin(ang).toFloat()
                     val x1 = center.x + innerR * cos(ang).toFloat()
@@ -487,7 +566,7 @@ class MainActivity : ComponentActivity() {
                     drawPxRect(x1 - px / 2, y1 - px / 2, px * 1.4f, px * 1.4f, tickColor, px)
                     drawPxRect(x2 - px / 2, y2 - px / 2, px * 1.4f, px * 1.4f, tickColor, px)
 
-                    val labelR = radius - 26.dp.toPx()
+                    val labelR = radius - radius * 0.42f
                     val lx = center.x + labelR * cos(ang).toFloat()
                     val ly = center.y + labelR * sin(ang).toFloat()
                     labelPaint.color = (if (k >= 7) Color(0xFFFF3B30) else c.text).toArgb()
@@ -498,7 +577,7 @@ class MainActivity : ComponentActivity() {
 
                 val clamped = animatedSpent.coerceIn(0f, maxScale)
                 val needleAngle = angleFor(clamped)
-                val needleLen = radius - 40.dp.toPx()
+                val needleLen = radius - radius * 0.62f
                 val nx = center.x + needleLen * cos(needleAngle).toFloat()
                 val ny = center.y + needleLen * sin(needleAngle).toFloat()
                 val needleColor = if (clamped >= 7000f) Color(0xFFFF3B30) else c.accent
@@ -512,18 +591,21 @@ class MainActivity : ComponentActivity() {
                 }
                 drawPxRect(center.x - px * 1.5f, center.y - px * 1.5f, px * 3, px * 3, needleColor, px)
             }
-            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Spacer(Modifier.height(26.dp))
-                Text("spent", fontSize = 9.sp, color = c.sub)
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Spacer(Modifier.height(22.dp))
+                Text("spent", fontSize = 9.sp, color = c.sub, maxLines = 1, softWrap = false)
             }
         }
     }
 
     @Composable
-    fun Stat(label: String, value: String, color: Color, c: Palette, onClick: (() -> Unit)? = null) {
-        Column(Modifier.let { if (onClick != null) it.clickable(onClick = onClick) else it }) {
-            Text(label, fontSize = 11.sp, color = c.sub)
-            Text(value, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = color)
+    fun Stat(label: String, value: String, color: Color, c: Palette, modifier: Modifier = Modifier, onClick: (() -> Unit)? = null) {
+        Column(modifier.let { if (onClick != null) it.clickable(onClick = onClick) else it }) {
+            Text(label, fontSize = 11.sp, color = c.sub, maxLines = 1, softWrap = false)
+            Text(
+                value, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = color,
+                maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis
+            )
         }
     }
 
@@ -533,8 +615,12 @@ class MainActivity : ComponentActivity() {
             onClick = onClick, shape = RoundedCornerShape(10.dp),
             color = if (selected) c.accent else Color.Transparent, pressedScale = 0.93f
         ) {
-            Text(label, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
-                color = if (selected) c.onAccent else c.sub, modifier = Modifier.padding(16.dp, 8.dp))
+            Text(
+                label, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                color = if (selected) c.onAccent else c.sub,
+                maxLines = 1, softWrap = false,
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
+            )
         }
     }
 
@@ -571,7 +657,7 @@ class MainActivity : ComponentActivity() {
             }
         }
 
-        Box(modifier.height(152.dp)) {
+        Box(modifier.height(144.dp)) {
             Canvas(Modifier.fillMaxSize()) {
                 val w = size.width
                 val h = size.height
@@ -721,9 +807,9 @@ class MainActivity : ComponentActivity() {
     fun DayDial(daysLeft: Int, totalDays: Int, c: Palette) {
         val frac = (daysLeft.toFloat() / totalDays.toFloat()).coerceIn(0f, 1f)
         val animated by animateFloatAsState(frac, tween(600), label = "dial")
-        Box(Modifier.size(64.dp), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(56.dp), contentAlignment = Alignment.Center) {
             Canvas(Modifier.fillMaxSize()) {
-                val stroke = 7.dp.toPx()
+                val stroke = 6.dp.toPx()
                 drawArc(
                     c.divider, 0f, 360f, false,
                     style = Stroke(stroke),
@@ -738,7 +824,7 @@ class MainActivity : ComponentActivity() {
                 )
             }
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text("$daysLeft", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = c.text)
+                Text("$daysLeft", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = c.text)
                 Text("days", fontSize = 9.sp, color = c.sub)
             }
         }
@@ -749,17 +835,22 @@ class MainActivity : ComponentActivity() {
         var amount by remember { mutableStateOf("") }
         var name by remember { mutableStateOf("") }
         val value = amount.toLongOrNull() ?: 0
-        AlertDialog(close,
+        AlertDialog(
+            close,
             title = { Text(title) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(amount, { v -> amount = v.filter { it.isDigit() }.take(10) },
+                    OutlinedTextField(
+                        amount, { v -> amount = v.filter { it.isDigit() }.take(10) },
                         label = { Text("Amount (Rs)") }, singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
+                    )
                     if (needsName) {
                         OutlinedTextField(name, { name = it }, label = { Text("What is it for?") }, singleLine = true)
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            modifier = Modifier.horizontalScroll(rememberScrollState())) {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            modifier = Modifier.horizontalScroll(rememberScrollState())
+                        ) {
                             chips.forEach { ch -> SuggestionChip({ name = ch }, { Text(ch) }) }
                         }
                     }
@@ -768,7 +859,8 @@ class MainActivity : ComponentActivity() {
             confirmButton = {
                 Button({ done(name.trim(), value) }, enabled = value > 0 && (!needsName || name.isNotBlank())) { Text("Save") }
             },
-            dismissButton = { TextButton(close) { Text("Cancel") } })
+            dismissButton = { TextButton(close) { Text("Cancel") } }
+        )
     }
 
     @Composable
@@ -778,14 +870,17 @@ class MainActivity : ComponentActivity() {
     ) {
         var amount by remember { mutableStateOf("") }
         val value = amount.toLongOrNull() ?: 0
-        AlertDialog(close,
+        AlertDialog(
+            close,
             title = { Text("Monthly Budget") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Current budget: ${rs(current)} (default ${rs(MONTHLY_BUDGET)})", fontSize = 13.sp, color = c.sub)
-                    OutlinedTextField(amount, { v -> amount = v.filter { it.isDigit() }.take(10) },
+                    OutlinedTextField(
+                        amount, { v -> amount = v.filter { it.isDigit() }.take(10) },
                         label = { Text("Amount (Rs)") }, singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
+                    )
                     TextButton(onClick = onReset, contentPadding = PaddingValues(0.dp)) {
                         Text("Reset to Rs 7,000", fontSize = 12.sp, color = c.accent)
                     }
@@ -797,21 +892,25 @@ class MainActivity : ComponentActivity() {
                     Button({ onAdd(current + value) }, enabled = value > 0) { Text("+ Add") }
                 }
             },
-            dismissButton = { TextButton(close) { Text("Close") } })
+            dismissButton = { TextButton(close) { Text("Close") } }
+        )
     }
 
     @Composable
     fun SavingsEntry(c: Palette, current: Long, close: () -> Unit, onAdd: (Long) -> Unit, onSubtract: (Long) -> Unit) {
         var amount by remember { mutableStateOf("") }
         val value = amount.toLongOrNull() ?: 0
-        AlertDialog(close,
+        AlertDialog(
+            close,
             title = { Text("Savings") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Current savings: ${rs(current)}", fontSize = 13.sp, color = c.sub)
-                    OutlinedTextField(amount, { v -> amount = v.filter { it.isDigit() }.take(10) },
+                    OutlinedTextField(
+                        amount, { v -> amount = v.filter { it.isDigit() }.take(10) },
                         label = { Text("Amount (Rs)") }, singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
+                    )
                 }
             },
             confirmButton = {
@@ -820,6 +919,7 @@ class MainActivity : ComponentActivity() {
                     Button({ onAdd(current + value) }, enabled = value > 0) { Text("+ Add") }
                 }
             },
-            dismissButton = { TextButton(close) { Text("Close") } })
+            dismissButton = { TextButton(close) { Text("Close") } }
+        )
     }
 }
