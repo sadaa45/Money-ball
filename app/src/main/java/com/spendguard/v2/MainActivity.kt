@@ -4,7 +4,6 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.animation.core.*
-import androidx.compose.animation.*
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
@@ -44,6 +43,8 @@ val LightPalette = Palette(
     accent = Color(0xFF3E8FC2), gold = Color(0xFFC98A1F), coral = Color(0xFFE05A4A), onAccent = Color(0xFFFFFFFF)
 )
 
+const val MONTHLY_BUDGET = 7000L
+
 data class Item(val id: Long, val name: String, val amount: Long, val bill: Boolean, val paid: Boolean = false)
 
 fun rs(n: Long) = "Rs %,d".format(n)
@@ -62,8 +63,8 @@ class MainActivity : ComponentActivity() {
         var dark by remember { mutableStateOf(prefs.getBoolean("dark", true)) }
         val c = if (dark) DarkPalette else LightPalette
 
-        var budget by remember { mutableLongStateOf(prefs.getLong("budget", 0)) }
         var month by remember { mutableStateOf(prefs.getString("month", null) ?: now("yyyy-MM")) }
+        var savings by remember { mutableLongStateOf(prefs.getLong("savings", 0)) }
         var items by remember {
             val a = JSONArray(prefs.getString("items", "[]"))
             mutableStateOf(List(a.length()) { i ->
@@ -75,12 +76,12 @@ class MainActivity : ComponentActivity() {
             val a = JSONArray()
             items.forEach { a.put(JSONObject().put("id", it.id).put("name", it.name)
                 .put("amount", it.amount).put("bill", it.bill).put("paid", it.paid)) }
-            prefs.edit().putLong("budget", budget).putString("month", month)
-                .putString("items", a.toString()).putBoolean("dark", dark).apply()
+            prefs.edit().putString("month", month).putString("items", a.toString())
+                .putLong("savings", savings).putBoolean("dark", dark).apply()
         }
         LaunchedEffect(Unit) {
             if (month != now("yyyy-MM")) {
-                month = now("yyyy-MM"); budget = 0
+                month = now("yyyy-MM")
                 items = items.filter { it.bill }.map { it.copy(paid = false) }
             }
             save()
@@ -92,7 +93,7 @@ class MainActivity : ComponentActivity() {
             lightColorScheme(primary = c.accent, onPrimary = c.onAccent, background = c.bg, surface = c.card, onSurface = c.text)
         ) {
             Surface(Modifier.fillMaxSize(), color = c.bg) {
-                Screen(c, budget, { budget = it; save() }, items, { items = it; save() },
+                Screen(c, items, { items = it; save() }, savings, { savings = it; save() },
                     dark, { dark = !dark; save() })
             }
         }
@@ -100,22 +101,23 @@ class MainActivity : ComponentActivity() {
 
     @Composable
     fun Screen(
-        c: Palette, budget: Long, setBudget: (Long) -> Unit,
-        items: List<Item>, setItems: (List<Item>) -> Unit,
+        c: Palette, items: List<Item>, setItems: (List<Item>) -> Unit,
+        savings: Long, setSavings: (Long) -> Unit,
         dark: Boolean, toggleDark: () -> Unit
     ) {
         var tab by remember { mutableIntStateOf(0) }
         var adding by remember { mutableStateOf(false) }
-        var editBudget by remember { mutableStateOf(false) }
+        var savingsOpen by remember { mutableStateOf(false) }
         var deleting by remember { mutableStateOf<Item?>(null) }
         val bills = tab == 1
         val spent = items.filter { !it.bill }.sumOf { it.amount }
         val reserved = items.filter { it.bill }.sumOf { it.amount }
+        val budget = MONTHLY_BUDGET
         val free = budget - spent - reserved
         val cal = Calendar.getInstance()
         val totalDays = cal.getActualMaximum(Calendar.DAY_OF_MONTH)
         val daysLeft = totalDays - cal.get(Calendar.DAY_OF_MONTH) + 1
-        val fraction = if (budget <= 0) 0f else (free.toFloat() / budget.toFloat()).coerceIn(0f, 1f)
+        val fraction = (free.toFloat() / budget.toFloat()).coerceIn(0f, 1f)
 
         Box(Modifier.fillMaxSize().systemBarsPadding()) {
             LazyColumn(contentPadding = PaddingValues(24.dp, 20.dp, 24.dp, 100.dp),
@@ -126,14 +128,14 @@ class MainActivity : ComponentActivity() {
                             Text(now("MMMM yyyy"), fontSize = 13.sp, color = c.sub)
                             Text("SpendGuard", fontWeight = FontWeight.SemiBold, fontSize = 15.sp, color = c.text)
                         }
-                        Surface(
-                            onClick = toggleDark,
-                            modifier = Modifier.size(40.dp),
-                            shape = CircleShape,
-                            color = c.card
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Text(if (dark) "☀" else "🌙", fontSize = 18.sp)
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Surface(onClick = { savingsOpen = true }, modifier = Modifier.size(40.dp),
+                                shape = CircleShape, color = c.gold) {
+                                Box(contentAlignment = Alignment.Center) { Text("🪙", fontSize = 18.sp) }
+                            }
+                            Surface(onClick = toggleDark, modifier = Modifier.size(40.dp),
+                                shape = CircleShape, color = c.card) {
+                                Box(contentAlignment = Alignment.Center) { Text(if (dark) "☀" else "🌙", fontSize = 18.sp) }
                             }
                         }
                     }
@@ -146,7 +148,7 @@ class MainActivity : ComponentActivity() {
                                 val animatedFree by animateIntAsState(free.toInt(), tween(600), label = "free")
                                 Text(rs(animatedFree.toLong()), fontSize = 38.sp, fontWeight = FontWeight.ExtraBold,
                                     color = if (free < 0) c.coral else c.text)
-                                Text(if (budget == 0L) "Set this month's money to start"
+                                Text(if (free < 0) "You are over budget"
                                     else "${rs(if (daysLeft > 0) free / daysLeft else free)} a day · $daysLeft days left",
                                     fontSize = 13.sp, color = c.accent)
                             }
@@ -164,7 +166,7 @@ class MainActivity : ComponentActivity() {
                         Box(Modifier.width(1.dp).fillMaxHeight().background(c.divider))
                         Stat("Reserved bills", rs(reserved), c.gold, c)
                         Box(Modifier.width(1.dp).fillMaxHeight().background(c.divider))
-                        Stat("Budget", rs(budget), c.text, c, onClick = { editBudget = true })
+                        Stat("Savings", rs(savings), c.gold, c, onClick = { savingsOpen = true })
                     }
                     Spacer(Modifier.height(20.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -211,8 +213,8 @@ class MainActivity : ComponentActivity() {
             { adding = false }) { name, amount ->
             setItems(items + Item(System.currentTimeMillis(), name, amount, bills)); adding = false
         }
-        if (editBudget) Entry(c, "Money for this month", false, emptyList(), { editBudget = false }) { _, amount ->
-            setBudget(amount); editBudget = false
+        if (savingsOpen) SavingsEntry(c, savings, { savingsOpen = false }) { newValue ->
+            setSavings(newValue); savingsOpen = false
         }
         deleting?.let { x ->
             AlertDialog({ deleting = null },
@@ -305,5 +307,28 @@ class MainActivity : ComponentActivity() {
                 Button({ done(name.trim(), value) }, enabled = value > 0 && (!needsName || name.isNotBlank())) { Text("Save") }
             },
             dismissButton = { TextButton(close) { Text("Cancel") } })
+    }
+
+    @Composable
+    fun SavingsEntry(c: Palette, current: Long, close: () -> Unit, done: (Long) -> Unit) {
+        var amount by remember { mutableStateOf("") }
+        val value = amount.toLongOrNull() ?: 0
+        AlertDialog(close,
+            title = { Text("Savings") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Current savings: ${rs(current)}", fontSize = 13.sp, color = c.sub)
+                    OutlinedTextField(amount, { v -> amount = v.filter { it.isDigit() }.take(10) },
+                        label = { Text("Amount (Rs)") }, singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+                }
+            },
+            confirmButton = {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TextButton({ done((current - value).coerceAtLeast(0)) }, enabled = value > 0) { Text("− Subtract", color = c.coral) }
+                    Button({ done(current + value) }, enabled = value > 0) { Text("+ Add") }
+                }
+            },
+            dismissButton = { TextButton(close) { Text("Close") } })
     }
 }
