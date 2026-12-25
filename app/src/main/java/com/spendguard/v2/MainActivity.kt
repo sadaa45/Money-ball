@@ -14,12 +14,17 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.*
+import kotlinx.coroutines.delay
+import kotlin.random.Random
+import kotlin.math.sin
 import org.json.JSONArray
 import org.json.JSONObject
 import java.text.SimpleDateFormat
@@ -139,7 +144,9 @@ class MainActivity : ComponentActivity() {
                             }
                         }
                     }
-                    Spacer(Modifier.height(24.dp))
+                    Spacer(Modifier.height(16.dp))
+                    OceanScene(c, Modifier.fillMaxWidth())
+                    Spacer(Modifier.height(20.dp))
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
                         Thermometer(fraction, c, Modifier.width(64.dp))
                         Column(Modifier.weight(1f).height(200.dp), verticalArrangement = Arrangement.SpaceBetween) {
@@ -246,6 +253,96 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    // ---------- Ocean + boat animation ----------
+    @Composable
+    fun OceanScene(c: Palette, modifier: Modifier = Modifier) {
+        val infinite = rememberInfiniteTransition(label = "ocean")
+
+        val boatProgress by infinite.animateFloat(
+            initialValue = -0.18f, targetValue = 1.18f,
+            animationSpec = infiniteRepeatable(tween(7000, easing = LinearEasing), RepeatMode.Restart),
+            label = "boatProgress"
+        )
+        val bobPhase by infinite.animateFloat(
+            initialValue = 0f, targetValue = (2 * Math.PI).toFloat(),
+            animationSpec = infiniteRepeatable(tween(1400, easing = LinearEasing), RepeatMode.Restart),
+            label = "bob"
+        )
+        val wavePhase by infinite.animateFloat(
+            initialValue = 0f, targetValue = (2 * Math.PI).toFloat(),
+            animationSpec = infiniteRepeatable(tween(3200, easing = LinearEasing), RepeatMode.Restart),
+            label = "wave"
+        )
+
+        val bigWave = remember { Animatable(0f) }
+        LaunchedEffect(Unit) {
+            while (true) {
+                delay(Random.nextLong(5000, 9000))
+                bigWave.animateTo(1f, tween(900, easing = FastOutSlowInEasing))
+                bigWave.animateTo(0f, tween(1500, easing = FastOutSlowInEasing))
+            }
+        }
+
+        Box(modifier.height(120.dp).clip(RoundedCornerShape(20.dp))) {
+            Canvas(Modifier.fillMaxSize()) {
+                val w = size.width
+                val h = size.height
+                val waterLine = h * 0.55f
+
+                drawRect(c.bg, size = Size(w, waterLine))
+                drawRect(
+                    Brush.verticalGradient(listOf(c.accent.copy(alpha = 0.55f), c.accent.copy(alpha = 0.9f))),
+                    topLeft = Offset(0f, waterLine), size = Size(w, h - waterLine)
+                )
+
+                val baseAmp = 4.dp.toPx() + bigWave.value * 16.dp.toPx()
+
+                fun wave(amp: Float, phase: Float, yOffset: Float, alpha: Float) {
+                    val path = Path()
+                    path.moveTo(0f, h)
+                    path.lineTo(0f, waterLine + yOffset)
+                    var x = 0f
+                    while (x <= w) {
+                        val y = waterLine + yOffset + sin((x / w) * 4 * Math.PI + phase).toFloat() * amp
+                        path.lineTo(x, y)
+                        x += 6f
+                    }
+                    path.lineTo(w, h)
+                    path.close()
+                    drawPath(path, c.accent.copy(alpha = alpha))
+                }
+                wave(baseAmp * 0.6f, wavePhase + 1.5f, 12.dp.toPx(), 0.5f)
+                wave(baseAmp, wavePhase, 0f, 0.95f)
+
+                val boatX = boatProgress * w
+                val bob = sin(bobPhase) * 4.dp.toPx()
+                val lift = bigWave.value * 14.dp.toPx()
+                val boatY = waterLine - 4.dp.toPx() + bob - lift
+
+                translate(left = boatX - 30.dp.toPx(), top = boatY - 36.dp.toPx()) {
+                    // hull
+                    val hull = Path().apply {
+                        moveTo(6f, 42f); lineTo(54f, 42f); lineTo(46f, 56f); lineTo(14f, 56f); close()
+                    }
+                    drawPath(hull, Color(0xFF8B5A2B))
+                    // mast
+                    drawLine(Color(0xFF5C3A1E), Offset(30f, 42f), Offset(30f, 6f), strokeWidth = 3f)
+                    // sail
+                    val sail = Path().apply {
+                        moveTo(30f, 8f); lineTo(30f, 38f); lineTo(8f, 32f); close()
+                    }
+                    drawPath(sail, Color.White)
+                    // bear captain peeking over the hull
+                    drawCircle(Color.White, radius = 10f, center = Offset(30f, 36f))
+                    drawCircle(Color(0xFFCFEAF9), radius = 3.2f, center = Offset(23f, 28f))
+                    drawCircle(Color(0xFFCFEAF9), radius = 3.2f, center = Offset(37f, 28f))
+                    drawCircle(Color(0xFF1A1E21), radius = 1.4f, center = Offset(26.5f, 35f))
+                    drawCircle(Color(0xFF1A1E21), radius = 1.4f, center = Offset(33.5f, 35f))
+                }
+            }
+        }
+    }
+
     @Composable
     fun Thermometer(fraction: Float, c: Palette, modifier: Modifier = Modifier) {
         val animated by animateFloatAsState(fraction, tween(600), label = "thermo")
@@ -270,10 +367,10 @@ class MainActivity : ComponentActivity() {
             Canvas(Modifier.fillMaxSize()) {
                 val stroke = 7.dp.toPx()
                 drawArc(c.divider, 0f, 360f, false, style = Stroke(stroke), size = Size(size.width - stroke, size.height - stroke),
-                    topLeft = androidx.compose.ui.geometry.Offset(stroke / 2, stroke / 2))
+                    topLeft = Offset(stroke / 2, stroke / 2))
                 drawArc(c.gold, -90f, 360f * animated, false, style = Stroke(stroke, cap = StrokeCap.Round),
                     size = Size(size.width - stroke, size.height - stroke),
-                    topLeft = androidx.compose.ui.geometry.Offset(stroke / 2, stroke / 2))
+                    topLeft = Offset(stroke / 2, stroke / 2))
             }
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Text("$daysLeft", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = c.text)
