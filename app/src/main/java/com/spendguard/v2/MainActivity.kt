@@ -14,18 +14,15 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.rotate
-import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.*
 import kotlinx.coroutines.delay
+import kotlin.math.floor
 import kotlin.math.sin
 import kotlin.random.Random
 import org.json.JSONArray
@@ -52,19 +49,73 @@ val LightPalette = Palette(
 )
 
 const val MONTHLY_BUDGET = 7000L
-const val BOAT_LOOP_MS = 11500L
+const val CAR_LOOP_MS = 11500L
 
-enum class CrewMood {
-    NORMAL,
-    THREAT,
-    SAVINGS_FLEX_GUN,
-    SAVINGS_THROW_GUN,
-    SAVINGS_FINISH
+enum class PixelCarModel(
+    val shortName: String,
+    val body: Color,
+    val shade: Color,
+    val highlight: Color,
+    val accentLight: Color,
+    val hasBigWing: Boolean,
+    val quadExhaust: Boolean
+) {
+    GTR_R34(
+        shortName = "R34",
+        body = Color(0xFF1D6FE5),
+        shade = Color(0xFF113F8A),
+        highlight = Color(0xFF6EB2FF),
+        accentLight = Color(0xFFDFF4FF),
+        hasBigWing = true,
+        quadExhaust = false
+    ),
+    BMW_E46(
+        shortName = "E46",
+        body = Color(0xFF5D7B9B),
+        shade = Color(0xFF33475E),
+        highlight = Color(0xFFA7C2DC),
+        accentLight = Color(0xFFFFF3C4),
+        hasBigWing = false,
+        quadExhaust = false
+    ),
+    BMW_M3(
+        shortName = "M3",
+        body = Color(0xFF2AA3C6),
+        shade = Color(0xFF165B73),
+        highlight = Color(0xFF8BE2FA),
+        accentLight = Color(0xFFFFFFFF),
+        hasBigWing = true,
+        quadExhaust = true
+    ),
+    BMW_M5(
+        shortName = "M5",
+        body = Color(0xFF3B4352),
+        shade = Color(0xFF1F242E),
+        highlight = Color(0xFF8592A6),
+        accentLight = Color(0xFFE8F4FF),
+        hasBigWing = false,
+        quadExhaust = true
+    ),
+    FERRARI(
+        shortName = "F40",
+        body = Color(0xFFE02B2B),
+        shade = Color(0xFF8F1212),
+        highlight = Color(0xFFFF7A7A),
+        accentLight = Color(0xFFFFF0A8),
+        hasBigWing = true,
+        quadExhaust = true
+    )
+}
+
+enum class CarMood {
+    CRUISE,
+    EXPENSE_REV,
+    SAVINGS_BOOST
 }
 
 enum class PendingReaction {
     NONE,
-    THREAT,
+    EXPENSE,
     SAVINGS
 }
 
@@ -84,7 +135,7 @@ class MainActivity : ComponentActivity() {
     fun App() {
         val prefs = remember { getSharedPreferences("money", MODE_PRIVATE) }
         var dark by remember { mutableStateOf(prefs.getBoolean("dark", true)) }
-        var peppaMode by remember { mutableStateOf(prefs.getBoolean("peppaMode", false)) }
+        var carIndex by remember { mutableIntStateOf(prefs.getInt("carIndex", 0).coerceIn(0, PixelCarModel.entries.lastIndex)) }
         val c = if (dark) DarkPalette else LightPalette
 
         var month by remember { mutableStateOf(prefs.getString("month", null) ?: now("yyyy-MM")) }
@@ -101,7 +152,7 @@ class MainActivity : ComponentActivity() {
             items.forEach { a.put(JSONObject().put("id", it.id).put("name", it.name)
                 .put("amount", it.amount).put("bill", it.bill).put("paid", it.paid)) }
             prefs.edit().putString("month", month).putString("items", a.toString())
-                .putLong("savings", savings).putBoolean("dark", dark).putBoolean("peppaMode", peppaMode).apply()
+                .putLong("savings", savings).putBoolean("dark", dark).putInt("carIndex", carIndex).apply()
         }
         LaunchedEffect(Unit) {
             if (month != now("yyyy-MM")) {
@@ -125,8 +176,11 @@ class MainActivity : ComponentActivity() {
                     setSavings = { savings = it; save() },
                     dark = dark,
                     toggleDark = { dark = !dark; save() },
-                    peppaMode = peppaMode,
-                    togglePeppa = { peppaMode = !peppaMode; save() }
+                    carModel = PixelCarModel.entries[carIndex],
+                    cycleCar = {
+                        carIndex = (carIndex + 1) % PixelCarModel.entries.size
+                        save()
+                    }
                 )
             }
         }
@@ -137,7 +191,7 @@ class MainActivity : ComponentActivity() {
         c: Palette, items: List<Item>, setItems: (List<Item>) -> Unit,
         savings: Long, setSavings: (Long) -> Unit,
         dark: Boolean, toggleDark: () -> Unit,
-        peppaMode: Boolean, togglePeppa: () -> Unit
+        carModel: PixelCarModel, cycleCar: () -> Unit
     ) {
         var tab by remember { mutableIntStateOf(0) }
         var adding by remember { mutableStateOf(false) }
@@ -148,16 +202,14 @@ class MainActivity : ComponentActivity() {
         var pendingReaction by remember { mutableStateOf(PendingReaction.NONE) }
         var activeReaction by remember { mutableStateOf(PendingReaction.NONE) }
         var reactionCycle by remember { mutableIntStateOf(0) }
-        var crewMood by remember { mutableStateOf(CrewMood.NORMAL) }
-        var boatCycleProgress by remember { mutableFloatStateOf(0f) }
-
-        val gunThrowProgress = remember { Animatable(0f) }
+        var carMood by remember { mutableStateOf(CarMood.CRUISE) }
+        var carCycleProgress by remember { mutableFloatStateOf(0f) }
 
         // If triggered near the end of the loop (> 0.85), wait until 0.15 of the next loop.
-        LaunchedEffect(pendingReaction, boatCycleProgress) {
+        LaunchedEffect(pendingReaction, carCycleProgress) {
             if (pendingReaction == PendingReaction.NONE) return@LaunchedEffect
-            val nearEnd = boatCycleProgress > 0.85f
-            val canStartNow = !nearEnd && (boatCycleProgress >= 0.15f || activeReaction == PendingReaction.NONE)
+            val nearEnd = carCycleProgress > 0.85f
+            val canStartNow = !nearEnd && (carCycleProgress >= 0.15f || activeReaction == PendingReaction.NONE)
             if (canStartNow) {
                 activeReaction = pendingReaction
                 pendingReaction = PendingReaction.NONE
@@ -168,26 +220,16 @@ class MainActivity : ComponentActivity() {
         LaunchedEffect(reactionCycle) {
             if (reactionCycle == 0 || activeReaction == PendingReaction.NONE) return@LaunchedEffect
             when (activeReaction) {
-                PendingReaction.THREAT -> {
-                    gunThrowProgress.snapTo(0f)
-                    crewMood = CrewMood.THREAT
-                    delay(BOAT_LOOP_MS)
-                    crewMood = CrewMood.NORMAL
+                PendingReaction.EXPENSE -> {
+                    carMood = CarMood.EXPENSE_REV
+                    delay(CAR_LOOP_MS)
+                    carMood = CarMood.CRUISE
                     activeReaction = PendingReaction.NONE
                 }
                 PendingReaction.SAVINGS -> {
-                    gunThrowProgress.snapTo(0f)
-                    crewMood = CrewMood.SAVINGS_FLEX_GUN
-                    delay((BOAT_LOOP_MS * 0.22f).toLong())
-
-                    crewMood = CrewMood.SAVINGS_THROW_GUN
-                    gunThrowProgress.animateTo(1f, tween((BOAT_LOOP_MS * 0.43f).toInt(), easing = LinearEasing))
-
-                    crewMood = CrewMood.SAVINGS_FINISH
-                    delay((BOAT_LOOP_MS * 0.35f).toLong())
-
-                    crewMood = CrewMood.NORMAL
-                    gunThrowProgress.snapTo(0f)
+                    carMood = CarMood.SAVINGS_BOOST
+                    delay(CAR_LOOP_MS)
+                    carMood = CarMood.CRUISE
                     activeReaction = PendingReaction.NONE
                 }
                 PendingReaction.NONE -> Unit
@@ -207,14 +249,14 @@ class MainActivity : ComponentActivity() {
         Box(Modifier.fillMaxSize().systemBarsPadding()) {
             Column(Modifier.fillMaxSize()) {
 
-                // ---- Fixed header: title, savings/theme/peppa buttons, add-expense button ----
+                // ---- Fixed header: title, savings/theme/car buttons, add-expense button ----
                 Column(Modifier.padding(24.dp, 20.dp, 24.dp, 0.dp)) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                         Column {
                             Text(now("MMMM yyyy"), fontSize = 13.sp, color = c.sub)
                             Text("First Mate", fontWeight = FontWeight.SemiBold, fontSize = 15.sp, color = c.text)
                         }
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                             Surface(onClick = { savingsOpen = true }, modifier = Modifier.size(40.dp),
                                 shape = CircleShape, color = c.gold) {
                                 Box(contentAlignment = Alignment.Center) { Text("🪙", fontSize = 18.sp) }
@@ -223,9 +265,17 @@ class MainActivity : ComponentActivity() {
                                 shape = CircleShape, color = c.card) {
                                 Box(contentAlignment = Alignment.Center) { Text(if (dark) "☀" else "🌙", fontSize = 18.sp) }
                             }
-                            Surface(onClick = togglePeppa, modifier = Modifier.size(40.dp),
-                                shape = CircleShape, color = if (peppaMode) c.coral else c.card) {
-                                Box(contentAlignment = Alignment.Center) { Text(if (peppaMode) "🐱" else "🐷", fontSize = 18.sp) }
+                            Surface(onClick = cycleCar, modifier = Modifier.height(40.dp),
+                                shape = RoundedCornerShape(20.dp), color = c.card,
+                                border = BorderStroke(1.dp, carModel.highlight.copy(alpha = 0.65f))) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                ) {
+                                    Text("🚗", fontSize = 15.sp)
+                                    Text(carModel.shortName, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = c.text)
+                                }
                             }
                         }
                     }
@@ -304,15 +354,13 @@ class MainActivity : ComponentActivity() {
                     }
                 }
 
-                // ---- Fixed footer: ocean + detailed cartoon boat ----
-                OceanScene(
+                // ---- Fixed footer: pixel cars highway ----
+                PixelHighwayScene(
                     c = c,
-                    peppaMode = peppaMode,
+                    carModel = carModel,
                     surgeSignal = surgeSignal,
-                    crewMood = crewMood,
-                    gunThrowProgress = gunThrowProgress.value,
-                    reactionCycle = reactionCycle,
-                    onCycleProgress = { boatCycleProgress = it },
+                    carMood = carMood,
+                    onCycleProgress = { carCycleProgress = it },
                     modifier = Modifier.fillMaxWidth()
                 )
             }
@@ -323,7 +371,7 @@ class MainActivity : ComponentActivity() {
             { adding = false }) { name, amount ->
             setItems(items + Item(System.currentTimeMillis(), name, amount, bills))
             if (!bills) {
-                pendingReaction = PendingReaction.THREAT
+                pendingReaction = PendingReaction.EXPENSE
             }
             adding = false
         }
@@ -366,535 +414,209 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    // ---------- Ocean + cartoon boat animation ----------
+    // ---------- Pixel Cars highway scene ----------
     @Composable
-    fun OceanScene(
+    fun PixelHighwayScene(
         c: Palette,
-        peppaMode: Boolean,
+        carModel: PixelCarModel,
         surgeSignal: Int,
-        crewMood: CrewMood,
-        gunThrowProgress: Float,
-        reactionCycle: Int,
+        carMood: CarMood,
         onCycleProgress: (Float) -> Unit,
         modifier: Modifier = Modifier
     ) {
-        val infinite = rememberInfiniteTransition(label = "ocean")
+        val infinite = rememberInfiniteTransition(label = "highway")
 
         val cycleProgress by infinite.animateFloat(
             initialValue = 0f, targetValue = 1f,
-            animationSpec = infiniteRepeatable(tween(BOAT_LOOP_MS.toInt(), easing = LinearEasing), RepeatMode.Restart),
+            animationSpec = infiniteRepeatable(tween(CAR_LOOP_MS.toInt(), easing = LinearEasing), RepeatMode.Restart),
             label = "cycleProgress"
         )
         LaunchedEffect(cycleProgress) {
             onCycleProgress(cycleProgress)
         }
 
-        val boatProgress = -0.22f + cycleProgress * 1.44f
-        val bobPhase by infinite.animateFloat(
-            initialValue = 0f, targetValue = (2 * Math.PI).toFloat(),
-            animationSpec = infiniteRepeatable(tween(1500, easing = LinearEasing), RepeatMode.Restart),
-            label = "bob"
+        val laneScroll by infinite.animateFloat(
+            initialValue = 0f, targetValue = 1f,
+            animationSpec = infiniteRepeatable(tween(950, easing = LinearEasing), RepeatMode.Restart),
+            label = "laneScroll"
         )
-        val wavePhase by infinite.animateFloat(
+        val revBounce by infinite.animateFloat(
             initialValue = 0f, targetValue = (2 * Math.PI).toFloat(),
-            animationSpec = infiniteRepeatable(tween(3200, easing = LinearEasing), RepeatMode.Restart),
-            label = "wave"
+            animationSpec = infiniteRepeatable(tween(260, easing = LinearEasing), RepeatMode.Restart),
+            label = "revBounce"
         )
 
-        val recoil = remember { Animatable(0f) }
-        LaunchedEffect(reactionCycle) {
-            if (reactionCycle == 0) return@LaunchedEffect
-            if (crewMood == CrewMood.THREAT || crewMood == CrewMood.SAVINGS_FLEX_GUN) {
-                recoil.snapTo(1f)
-                recoil.animateTo(0f, tween(380, easing = FastOutSlowInEasing))
-            }
-        }
-
-        val bigWave = remember { Animatable(0f) }
-
-        LaunchedEffect(Unit) {
-            while (true) {
-                delay(Random.nextLong(6000, 10000))
-                bigWave.animateTo(1f, tween(900, easing = FastOutSlowInEasing))
-                bigWave.animateTo(0f, tween(1500, easing = FastOutSlowInEasing))
-            }
-        }
+        val boostFlash = remember { Animatable(0f) }
         LaunchedEffect(surgeSignal) {
             if (surgeSignal > 0) {
-                bigWave.animateTo(1f, tween(500, easing = FastOutSlowInEasing))
-                bigWave.animateTo(0f, tween(1300, easing = FastOutSlowInEasing))
+                boostFlash.snapTo(1f)
+                boostFlash.animateTo(0f, tween(900, easing = FastOutSlowInEasing))
             }
         }
 
-        Box(modifier.height(178.dp)) {
+        val px = 3.dp.toPx()
+        val carWidthPx = 42 * px
+        val carX = -carWidthPx + cycleProgress * (1f + 0.35f) * 1000f // scaled inside Canvas below
+
+        Box(modifier.height(148.dp)) {
             Canvas(Modifier.fillMaxSize()) {
                 val w = size.width
                 val h = size.height
-                val waterLine = h * 0.56f
+                val pixel = 3.dp.toPx()
+                val horizonY = h * 0.28f
+                val roadTop = h * 0.44f
 
-                drawRect(c.bg, size = Size(w, waterLine))
-                drawRect(
-                    Brush.verticalGradient(listOf(c.accent.copy(alpha = 0.55f), c.accent.copy(alpha = 0.95f))),
-                    topLeft = Offset(0f, waterLine), size = Size(w, h - waterLine)
-                )
+                // Sky / backdrop
+                drawRect(c.bg, size = Size(w, roadTop))
 
-                val baseAmp = 4.dp.toPx() + bigWave.value * 14.dp.toPx()
-
-                fun wave(amp: Float, phase: Float, yOffset: Float, alpha: Float) {
-                    val path = Path()
-                    path.moveTo(0f, h)
-                    path.lineTo(0f, waterLine + yOffset)
-                    var x = 0f
-                    while (x <= w) {
-                        val y = waterLine + yOffset + sin((x / w) * 4 * Math.PI + phase).toFloat() * amp
-                        path.lineTo(x, y)
-                        x += 6f
-                    }
-                    path.lineTo(w, h)
-                    path.close()
-                    drawPath(path, c.accent.copy(alpha = alpha))
-                }
-                wave(baseAmp * 0.6f, wavePhase + 1.5f, 14.dp.toPx(), 0.45f)
-                wave(baseAmp, wavePhase, 0f, 0.92f)
-
-                val boatX = boatProgress * w
-                val bob = sin(bobPhase) * 4.dp.toPx()
-                val lift = bigWave.value * 12.dp.toPx()
-                val boatY = waterLine + 4.dp.toPx() + bob - lift
-                val tilt = sin(bobPhase * 0.7f) * 3.5f + bigWave.value * 8f
-
-                // Detailed cartoon boat + bucket behind crew + Cat or Peppa
-                rotate(degrees = tilt, pivot = Offset(boatX, boatY)) {
-                    val boatW = 132.dp.toPx()
-                    val boatH = 112.dp.toPx()
-                    translate(left = boatX - boatW * 0.52f, top = boatY - boatH * 0.76f) {
-                        drawCartoonBoatScene(boatW, boatH, bobPhase, wavePhase, peppaMode, crewMood, recoil.value, c)
-                    }
+                // Subtle pixel skyline blocks
+                val cityColor = c.card.copy(alpha = 0.85f)
+                val blockW = 28.dp.toPx()
+                var bx = 0f
+                var idx = 0
+                while (bx < w) {
+                    val bh = (18 + ((idx * 13) % 26)).dp.toPx()
+                    drawPxRect(bx, roadTop - bh, blockW - 4.dp.toPx(), bh, cityColor, pixel)
+                    bx += blockW
+                    idx++
                 }
 
-                // Thrown gun arc & underwater to-and-fro sinking motion
-                if (crewMood == CrewMood.SAVINGS_THROW_GUN) {
-                    val startX = boatX + 22.dp.toPx()
-                    val startY = boatY - 24.dp.toPx()
-                    val splashX = boatX + 74.dp.toPx()
-                    val splashY = waterLine + 10.dp.toPx()
+                // Curb & asphalt
+                val asphalt = if (c.bg.luminance() < 0.3f) Color(0xFF282E34) else Color(0xFF39414A)
+                val curb = if (carMood == CarMood.SAVINGS_BOOST) c.gold else Color(0xFF8D99A6)
+                drawPxRect(0f, roadTop - 6.dp.toPx(), w, 6.dp.toPx(), curb, pixel)
+                drawRect(asphalt, topLeft = Offset(0f, roadTop), size = Size(w, h - roadTop))
 
-                    if (gunThrowProgress < 0.36f) {
-                        val t = gunThrowProgress / 0.36f
-                        val gx = startX + (splashX - startX) * t
-                        val arcLift = sin(t * Math.PI).toFloat() * 34.dp.toPx()
-                        val gy = startY + (splashY - startY) * t - arcLift
-                        drawCartoonPistol(
-                            origin = Offset(gx, gy),
-                            angleDeg = -45f + t * 140f,
-                            ink = Color(0xFF1A2228)
-                        )
-                    } else {
-                        val sinkT = ((gunThrowProgress - 0.36f) / 0.64f).coerceIn(0f, 1f)
-                        val sway = sin(sinkT * Math.PI * 5.0).toFloat() * 14.dp.toPx() * (1f - sinkT * 0.35f)
-                        val gy = splashY + sinkT * (h - splashY - 14.dp.toPx())
-                        val gx = splashX + sway
-                        val tiltAngle = sin(sinkT * Math.PI * 5.0).toFloat() * 28f
+                // Scrolling dashed lane markings
+                val dashSpan = 64.dp.toPx()
+                val offset = laneScroll * dashSpan
+                val laneY = roadTop + (h - roadTop) * 0.56f
+                var dx = -offset
+                while (dx < w + dashSpan) {
+                    drawPxRect(dx, laneY, 34.dp.toPx(), 5.dp.toPx(), Color(0xFFE7ECF2).copy(alpha = 0.72f), pixel)
+                    dx += dashSpan
+                }
 
-                        if (sinkT < 0.25f) {
-                            val ringAlpha = (1f - sinkT / 0.25f) * 0.65f
-                            drawOval(
-                                color = Color.White.copy(alpha = ringAlpha),
-                                topLeft = Offset(splashX - 18.dp.toPx(), splashY - 4.dp.toPx()),
-                                size = Size(36.dp.toPx(), 10.dp.toPx()),
-                                style = Stroke(width = 2.dp.toPx())
-                            )
-                        }
-
-                        drawCartoonPistol(
-                            origin = Offset(gx, gy),
-                            angleDeg = tiltAngle,
-                            ink = Color(0xFF1A2228).copy(alpha = 0.85f)
-                        )
+                // Speed lines when boosting on savings
+                if (carMood == CarMood.SAVINGS_BOOST || boostFlash.value > 0.05f) {
+                    val alpha = (if (carMood == CarMood.SAVINGS_BOOST) 0.45f else 0f) + boostFlash.value * 0.35f
+                    for (s in 0..5) {
+                        val sy = roadTop + 10.dp.toPx() + s * 11.dp.toPx()
+                        val sx = ((w - ((laneScroll * 2.2f + s * 0.27f) % 1f) * (w + 140.dp.toPx())))
+                        drawPxRect(sx, sy, 48.dp.toPx(), 2.5.dp.toPx(), c.gold.copy(alpha = alpha), pixel)
                     }
                 }
 
-                // Subtle foam crest around the waterline
-                drawLine(
-                    color = Color.White.copy(alpha = 0.28f),
-                    start = Offset((boatX - 68.dp.toPx()).coerceAtLeast(0f), waterLine + 3.dp.toPx() + bob * 0.5f),
-                    end = Offset((boatX + 68.dp.toPx()).coerceAtMost(w), waterLine + 3.dp.toPx() + bob * 0.5f),
-                    strokeWidth = 2.5.dp.toPx(),
-                    cap = StrokeCap.Round
+                // Compute car X across full screen width (left -> right)
+                val carW = 42 * pixel
+                val travelStart = -carW - 12.dp.toPx()
+                val travelEnd = w + 12.dp.toPx()
+                val x = travelStart + cycleProgress * (travelEnd - travelStart)
+                val bounce = when (carMood) {
+                    CarMood.EXPENSE_REV -> sin(revBounce) * 2.2.dp.toPx()
+                    CarMood.SAVINGS_BOOST -> sin(revBounce * 1.4f) * 1.5.dp.toPx()
+                    CarMood.CRUISE -> sin(laneScroll * Math.PI * 4.0).toFloat() * 0.8.dp.toPx()
+                }
+                val y = roadTop + 10.dp.toPx() + bounce
+
+                drawDetailedPixelCar(
+                    model = carModel,
+                    mood = carMood,
+                    x = x,
+                    y = y,
+                    px = pixel,
+                    tick = laneScroll
                 )
             }
         }
     }
 
-    private fun DrawScope.drawCartoonBoatScene(
-        w: Float,
-        h: Float,
-        bobPhase: Float,
-        wavePhase: Float,
-        peppaMode: Boolean,
-        crewMood: CrewMood,
-        recoil: Float,
-        c: Palette
-    ) {
-        val ink = Color(0xFF1A2228)
-        val woodLight = Color(0xFFC68B59)
-        val woodMid = Color(0xFF966136)
-        val woodDark = Color(0xFF6A4121)
-
-        val mastX = w * 0.56f
-        val deckY = h * 0.70f
-
-        // Fluttering pennant flag
-        val flagWave = sin(wavePhase * 2f) * 3.dp.toPx()
-        val flag = Path().apply {
-            moveTo(mastX, h * 0.06f)
-            quadraticBezierTo(mastX + w * 0.11f, h * 0.05f + flagWave, mastX + w * 0.20f, h * 0.11f + flagWave)
-            lineTo(mastX, h * 0.16f)
-            close()
-        }
-        drawPath(flag, c.coral)
-        drawPath(flag, ink, style = Stroke(width = 1.6.dp.toPx(), join = StrokeJoin.Round))
-
-        // Mast & yardarm
-        drawLine(woodDark, Offset(mastX, h * 0.06f), Offset(mastX, deckY), strokeWidth = 4.5.dp.toPx(), cap = StrokeCap.Round)
-        drawLine(woodDark, Offset(mastX - w * 0.22f, h * 0.22f), Offset(mastX + w * 0.22f, h * 0.22f), strokeWidth = 3.dp.toPx(), cap = StrokeCap.Round)
-
-        // Sails
-        val sail = Path().apply {
-            moveTo(mastX + 2f, h * 0.23f)
-            quadraticBezierTo(mastX + w * 0.34f, h * 0.42f, mastX + w * 0.26f, deckY - 6f)
-            lineTo(mastX + 2f, deckY - 4f)
-            close()
-        }
-        drawPath(sail, Color(0xFFF9F6EE))
-        val sailStripe = Path().apply {
-            moveTo(mastX + 2f, h * 0.46f)
-            quadraticBezierTo(mastX + w * 0.28f, h * 0.52f, mastX + w * 0.26f, deckY - 6f)
-            lineTo(mastX + 2f, deckY - 4f)
-            close()
-        }
-        drawPath(sailStripe, c.accent.copy(alpha = 0.28f))
-        drawPath(sail, ink, style = Stroke(width = 2.dp.toPx(), join = StrokeJoin.Round))
-
-        val jib = Path().apply {
-            moveTo(mastX - 2f, h * 0.24f)
-            quadraticBezierTo(mastX - w * 0.22f, h * 0.46f, w * 0.14f, deckY - 4f)
-            lineTo(mastX - 2f, deckY - 4f)
-            close()
-        }
-        drawPath(jib, Color(0xFFEDE8DC))
-        drawPath(jib, ink, style = Stroke(width = 1.8.dp.toPx(), join = StrokeJoin.Round))
-
-        // ---- Bucket behind crew ----
-        val bx = w * 0.72f
-        val by = deckY - 16.dp.toPx()
-        val bw = 20.dp.toPx()
-        val bh = 18.dp.toPx()
-        drawArc(
-            color = Color(0xFFD5DCE2),
-            startAngle = 180f, sweepAngle = 180f, useCenter = false,
-            topLeft = Offset(bx, by - 7.dp.toPx()), size = Size(bw, 14.dp.toPx()),
-            style = Stroke(width = 1.8.dp.toPx())
-        )
-        val bucket = Path().apply {
-            moveTo(bx, by); lineTo(bx + bw, by); lineTo(bx + bw * 0.84f, by + bh); lineTo(bx + bw * 0.16f, by + bh); close()
-        }
-        drawPath(bucket, Color(0xFF9EB0BE))
-        drawRect(Color(0xFFBDCAD4), topLeft = Offset(bx - 1.dp.toPx(), by - 1.dp.toPx()), size = Size(bw + 2.dp.toPx(), 4.dp.toPx()))
-        drawCircle(c.gold, radius = 3.dp.toPx(), center = Offset(bx + bw * 0.55f, by - 1.dp.toPx()))
-        drawPath(bucket, ink, style = Stroke(width = 1.8.dp.toPx(), join = StrokeJoin.Round))
-
-        // ---- Crew character: Cat (default) or Peppa Pig Mogger ----
-        val crewX = w * 0.42f - recoil * 3.dp.toPx()
-        val crewY = deckY - 18.dp.toPx() + sin(bobPhase * 1.2f) * 1.2.dp.toPx()
-
-        if (peppaMode) {
-            drawPeppaCrew(crewX, crewY, deckY, wavePhase, crewMood, recoil, ink, c)
-        } else {
-            drawCatCrew(crewX, crewY, deckY, wavePhase, crewMood, recoil, ink, c)
-        }
-
-        // ---- Detailed boat hull ----
-        val hull = Path().apply {
-            moveTo(w * 0.08f, deckY); lineTo(w * 0.94f, deckY)
-            quadraticBezierTo(w * 0.88f, h * 0.94f, w * 0.72f, h * 0.96f)
-            lineTo(w * 0.28f, h * 0.96f)
-            quadraticBezierTo(w * 0.14f, h * 0.92f, w * 0.08f, deckY); close()
-        }
-        drawPath(hull, woodMid)
-
-        val hullShade = Path().apply {
-            moveTo(w * 0.14f, deckY + 13.dp.toPx()); lineTo(w * 0.89f, deckY + 13.dp.toPx())
-            quadraticBezierTo(w * 0.85f, h * 0.94f, w * 0.72f, h * 0.96f)
-            lineTo(w * 0.28f, h * 0.96f)
-            quadraticBezierTo(w * 0.18f, h * 0.92f, w * 0.14f, deckY + 13.dp.toPx()); close()
-        }
-        drawPath(hullShade, woodDark.copy(alpha = 0.65f))
-
-        drawLine(woodDark, Offset(w * 0.12f, deckY + 7.dp.toPx()), Offset(w * 0.91f, deckY + 7.dp.toPx()), strokeWidth = 1.6.dp.toPx())
-        drawLine(woodDark, Offset(w * 0.17f, deckY + 16.dp.toPx()), Offset(w * 0.87f, deckY + 16.dp.toPx()), strokeWidth = 1.6.dp.toPx())
-
-        drawRoundRect(woodLight, Offset(w * 0.06f, deckY - 3.dp.toPx()), Size(w * 0.90f, 6.dp.toPx()), CornerRadius(4.dp.toPx(), 4.dp.toPx()))
-        drawPath(hull, ink, style = Stroke(2.2.dp.toPx(), join = StrokeJoin.Round))
+    private fun DrawScope.drawPxRect(x: Float, y: Float, w: Float, h: Float, color: Color, px: Float) {
+        val sx = floor(x / px) * px
+        val sy = floor(y / px) * px
+        val sw = (floor(w / px) * px).coerceAtLeast(px)
+        val sh = (floor(h / px) * px).coerceAtLeast(px)
+        drawRect(color = color, topLeft = Offset(sx, sy), size = Size(sw, sh))
     }
 
-    private fun DrawScope.drawCatCrew(
-        catX: Float,
-        catY: Float,
-        deckY: Float,
-        wavePhase: Float,
-        crewMood: CrewMood,
-        recoil: Float,
-        ink: Color,
-        c: Palette
+    private fun DrawScope.drawDetailedPixelCar(
+        model: PixelCarModel,
+        mood: CarMood,
+        x: Float,
+        y: Float,
+        px: Float,
+        tick: Float
     ) {
-        val catOrange = Color(0xFFF39C4A)
-        val catCream = Color(0xFFFFEED9)
-        val catStripe = Color(0xFFD2762B)
-        val innerEar = Color(0xFFFFB5B8)
+        val outline = Color(0xFF0E1216)
+        val glass = Color(0xFF1D2C3A)
+        val glassGlint = Color(0xFF8FD3F4)
+        val tireColor = Color(0xFF15181C)
+        val rimColor = Color(0xFFD5DCE4)
 
-        // Tail wagging
-        val tailWag = sin(wavePhase * 2.2f) * 5.dp.toPx()
-        val tail = Path().apply {
-            moveTo(catX - 13.dp.toPx(), catY + 18.dp.toPx())
-            quadraticBezierTo(catX - 28.dp.toPx(), catY + 16.dp.toPx() + tailWag, catX - 24.dp.toPx(), catY + 2.dp.toPx() + tailWag)
-        }
-        drawPath(tail, ink, style = Stroke(width = 7.dp.toPx(), cap = StrokeCap.Round))
-        drawPath(tail, catOrange, style = Stroke(width = 4.2.dp.toPx(), cap = StrokeCap.Round))
-
-        // Torso + sailor scarf + gold badge
-        drawRoundRect(catOrange, Offset(catX - 15.dp.toPx(), catY + 2.dp.toPx()), Size(30.dp.toPx(), 22.dp.toPx()), CornerRadius(11.dp.toPx(), 11.dp.toPx()))
-        drawRoundRect(catCream, Offset(catX - 7.dp.toPx(), catY + 7.dp.toPx()), Size(14.dp.toPx(), 15.dp.toPx()), CornerRadius(7.dp.toPx(), 7.dp.toPx()))
-        drawRoundRect(c.accent, Offset(catX - 13.dp.toPx(), catY + 3.dp.toPx()), Size(26.dp.toPx(), 6.dp.toPx()), CornerRadius(3.dp.toPx(), 3.dp.toPx()))
-        drawCircle(c.gold, radius = 2.6.dp.toPx(), center = Offset(catX, catY + 6.dp.toPx()))
-        drawRoundRect(ink, Offset(catX - 15.dp.toPx(), catY + 2.dp.toPx()), Size(30.dp.toPx(), 22.dp.toPx()), CornerRadius(11.dp.toPx(), 11.dp.toPx()), style = Stroke(1.6.dp.toPx()))
-
-        // Ears + inner shading
-        val leftEar = Path().apply {
-            moveTo(catX - 14.dp.toPx(), catY - 4.dp.toPx()); lineTo(catX - 17.dp.toPx(), catY - 20.dp.toPx()); lineTo(catX - 3.dp.toPx(), catY - 12.dp.toPx()); close()
-        }
-        val rightEar = Path().apply {
-            moveTo(catX + 14.dp.toPx(), catY - 4.dp.toPx()); lineTo(catX + 17.dp.toPx(), catY - 20.dp.toPx()); lineTo(catX + 3.dp.toPx(), catY - 12.dp.toPx()); close()
-        }
-        val leftInner = Path().apply {
-            moveTo(catX - 12.dp.toPx(), catY - 6.dp.toPx()); lineTo(catX - 14.dp.toPx(), catY - 16.dp.toPx()); lineTo(catX - 6.dp.toPx(), catY - 11.dp.toPx()); close()
-        }
-        val rightInner = Path().apply {
-            moveTo(catX + 12.dp.toPx(), catY - 6.dp.toPx()); lineTo(catX + 14.dp.toPx(), catY - 16.dp.toPx()); lineTo(catX + 6.dp.toPx(), catY - 11.dp.toPx()); close()
-        }
-        drawPath(leftEar, catOrange); drawPath(rightEar, catOrange)
-        drawPath(leftInner, innerEar); drawPath(rightInner, innerEar)
-        drawPath(leftEar, ink, style = Stroke(1.8.dp.toPx(), join = StrokeJoin.Round))
-        drawPath(rightEar, ink, style = Stroke(1.8.dp.toPx(), join = StrokeJoin.Round))
-
-        // Head & stripes
-        drawOval(catOrange, Offset(catX - 18.dp.toPx(), catY - 15.dp.toPx()), Size(36.dp.toPx(), 27.dp.toPx()))
-        drawOval(catCream, Offset(catX - 10.dp.toPx(), catY - 1.dp.toPx()), Size(20.dp.toPx(), 12.dp.toPx()))
-        for (dx in listOf(-5.dp.toPx(), 0f, 5.dp.toPx())) {
-            drawLine(catStripe, Offset(catX + dx, catY - 14.dp.toPx()), Offset(catX + dx, catY - 8.dp.toPx()), strokeWidth = 2.dp.toPx(), cap = StrokeCap.Round)
-        }
-        drawOval(ink, Offset(catX - 18.dp.toPx(), catY - 15.dp.toPx()), Size(36.dp.toPx(), 27.dp.toPx()), style = Stroke(1.8.dp.toPx()))
-
-        // Rosy cheeks & whiskers
-        drawCircle(Color(0xFFFF8E9E).copy(alpha = 0.45f), radius = 3.2.dp.toPx(), center = Offset(catX - 12.dp.toPx(), catY + 3.dp.toPx()))
-        drawCircle(Color(0xFFFF8E9E).copy(alpha = 0.45f), radius = 3.2.dp.toPx(), center = Offset(catX + 12.dp.toPx(), catY + 3.dp.toPx()))
-        for (dir in listOf(-1f, 1f)) {
-            drawLine(ink, Offset(catX + dir * 13.dp.toPx(), catY + 1.dp.toPx()), Offset(catX + dir * 23.dp.toPx(), catY - 1.dp.toPx()), strokeWidth = 1.3.dp.toPx(), cap = StrokeCap.Round)
-            drawLine(ink, Offset(catX + dir * 13.dp.toPx(), catY + 4.dp.toPx()), Offset(catX + dir * 22.dp.toPx(), catY + 5.dp.toPx()), strokeWidth = 1.3.dp.toPx(), cap = StrokeCap.Round)
-        }
-
-        // Eyes
-        if (crewMood == CrewMood.SAVINGS_FINISH) {
-            drawArc(ink, 180f, 180f, false, Offset(catX - 10.dp.toPx(), catY - 4.dp.toPx()), Size(7.dp.toPx(), 6.dp.toPx()), style = Stroke(2.dp.toPx(), cap = StrokeCap.Round))
-            drawArc(ink, 180f, 180f, false, Offset(catX + 3.dp.toPx(), catY - 4.dp.toPx()), Size(7.dp.toPx(), 6.dp.toPx()), style = Stroke(2.dp.toPx(), cap = StrokeCap.Round))
+        // Exhaust puffs / flames
+        val exhaustY = y + 15 * px
+        if (mood == CarMood.SAVINGS_BOOST) {
+            val flameLen = (7 + ((tick * 16).toInt() % 5)) * px
+            drawPxRect(x - flameLen, exhaustY - px, flameLen, 3 * px, Color(0xFFFFB703))
+            drawPxRect(x - flameLen * 0.6f, exhaustY, flameLen * 0.6f, px, Color(0xFFFF595E))
         } else {
-            drawCircle(Color.White, radius = 4.2.dp.toPx(), center = Offset(catX - 6.5.dp.toPx(), catY - 2.dp.toPx()))
-            drawCircle(Color.White, radius = 4.2.dp.toPx(), center = Offset(catX + 6.5.dp.toPx(), catY - 2.dp.toPx()))
-            drawCircle(ink, radius = 2.5.dp.toPx(), center = Offset(catX - 6.dp.toPx(), catY - 2.dp.toPx()))
-            drawCircle(ink, radius = 2.5.dp.toPx(), center = Offset(catX + 6.dp.toPx(), catY - 2.dp.toPx()))
-            drawCircle(Color.White, radius = 1.1.dp.toPx(), center = Offset(catX - 5.2.dp.toPx(), catY - 3.dp.toPx()))
-            drawCircle(Color.White, radius = 1.1.dp.toPx(), center = Offset(catX + 6.8.dp.toPx(), catY - 3.dp.toPx()))
-            if (crewMood == CrewMood.THREAT || crewMood == CrewMood.SAVINGS_FLEX_GUN) {
-                drawLine(ink, Offset(catX - 11.dp.toPx(), catY - 7.dp.toPx()), Offset(catX - 2.dp.toPx(), catY - 4.dp.toPx()), strokeWidth = 2.2.dp.toPx(), cap = StrokeCap.Round)
-                drawLine(ink, Offset(catX + 11.dp.toPx(), catY - 7.dp.toPx()), Offset(catX + 2.dp.toPx(), catY - 4.dp.toPx()), strokeWidth = 2.2.dp.toPx(), cap = StrokeCap.Round)
-            }
+            val puffX = x - (5 + ((tick * 12).toInt() % 4)) * px
+            drawPxRect(puffX, exhaustY - px, 3 * px, 2 * px, Color(0xFFD8E0E8).copy(alpha = 0.55f))
         }
 
-        // Nose & mouth
-        drawCircle(Color(0xFFFF9AA2), radius = 2.2.dp.toPx(), center = Offset(catX, catY + 2.5.dp.toPx()))
-        if (crewMood == CrewMood.THREAT) {
-            drawLine(ink, Offset(catX - 4.dp.toPx(), catY + 6.5.dp.toPx()), Offset(catX + 4.dp.toPx(), catY + 6.5.dp.toPx()), strokeWidth = 1.8.dp.toPx(), cap = StrokeCap.Round)
-        } else {
-            drawArc(ink, 0f, 180f, false, Offset(catX - 5.dp.toPx(), catY + 2.5.dp.toPx()), Size(5.dp.toPx(), 4.dp.toPx()), style = Stroke(1.4.dp.toPx()))
-            drawArc(ink, 0f, 180f, false, Offset(catX, catY + 2.5.dp.toPx()), Size(5.dp.toPx(), 4.dp.toPx()), style = Stroke(1.4.dp.toPx()))
+        // Rear GT wing / spoiler (R34, M3, F40)
+        if (model.hasBigWing) {
+            drawPxRect(x + 2 * px, y + 2 * px, 6 * px, 2 * px, outline)
+            drawPxRect(x + 1 * px, y, 9 * px, 2 * px, model.highlight)
+            drawPxRect(x + 4 * px, y + 4 * px, 2 * px, 5 * px, outline)
         }
 
-        // Paws / Reaction props
-        when (crewMood) {
-            CrewMood.NORMAL -> {
-                drawCircle(catCream, radius = 4.5.dp.toPx(), center = Offset(catX - 10.dp.toPx(), deckY - 1.dp.toPx()))
-                drawCircle(catCream, radius = 4.5.dp.toPx(), center = Offset(catX + 10.dp.toPx(), deckY - 1.dp.toPx()))
-                drawCircle(ink, radius = 4.5.dp.toPx(), center = Offset(catX - 10.dp.toPx(), deckY - 1.dp.toPx()), style = Stroke(1.4.dp.toPx()))
-                drawCircle(ink, radius = 4.5.dp.toPx(), center = Offset(catX + 10.dp.toPx(), deckY - 1.dp.toPx()), style = Stroke(1.4.dp.toPx()))
-            }
-            CrewMood.THREAT -> {
-                drawCircle(catCream, radius = 4.5.dp.toPx(), center = Offset(catX - 10.dp.toPx(), deckY - 1.dp.toPx()))
-                drawCartoonPistol(origin = Offset(catX + 12.dp.toPx(), catY + 8.dp.toPx()), angleDeg = -8f - recoil * 12f, ink = ink)
-                drawCircle(catCream, radius = 4.5.dp.toPx(), center = Offset(catX + 13.dp.toPx(), catY + 9.dp.toPx()))
-            }
-            CrewMood.SAVINGS_FLEX_GUN -> {
-                drawCartoonPistol(origin = Offset(catX + 13.dp.toPx(), catY + 2.dp.toPx()), angleDeg = -58f - recoil * 14f, ink = ink)
-                drawCircle(catCream, radius = 4.5.dp.toPx(), center = Offset(catX + 13.dp.toPx(), catY + 5.dp.toPx()))
-                drawCircle(catCream, radius = 4.5.dp.toPx(), center = Offset(catX - 11.dp.toPx(), catY + 4.dp.toPx()))
-            }
-            CrewMood.SAVINGS_THROW_GUN -> {
-                drawCircle(catCream, radius = 4.5.dp.toPx(), center = Offset(catX - 10.dp.toPx(), deckY - 1.dp.toPx()))
-                drawCircle(catCream, radius = 4.5.dp.toPx(), center = Offset(catX + 14.dp.toPx(), catY + 2.dp.toPx()))
-            }
-            CrewMood.SAVINGS_FINISH -> {
-                drawCircle(catCream, radius = 4.5.dp.toPx(), center = Offset(catX - 10.dp.toPx(), deckY - 1.dp.toPx()))
-                val px = catX + 14.dp.toPx()
-                val py = catY + 4.dp.toPx()
-                drawRoundRect(catCream, Offset(px - 4.dp.toPx(), py - 4.dp.toPx()), Size(10.dp.toPx(), 9.dp.toPx()), CornerRadius(3.dp.toPx(), 3.dp.toPx()))
-                drawRoundRect(catCream, Offset(px - 1.dp.toPx(), py - 12.dp.toPx()), Size(5.dp.toPx(), 9.dp.toPx()), CornerRadius(2.5.dp.toPx(), 2.5.dp.toPx()))
-                drawRoundRect(ink, Offset(px - 4.dp.toPx(), py - 4.dp.toPx()), Size(10.dp.toPx(), 9.dp.toPx()), CornerRadius(3.dp.toPx(), 3.dp.toPx()), style = Stroke(1.6.dp.toPx()))
-            }
-        }
-    }
+        // Cabin / greenhouse
+        drawPxRect(x + 10 * px, y + 2 * px, 18 * px, 8 * px, outline)
+        drawPxRect(x + 11 * px, y + 3 * px, 16 * px, 6 * px, model.body)
+        // Side windows
+        drawPxRect(x + 12 * px, y + 4 * px, 6 * px, 4 * px, glass)
+        drawPxRect(x + 19 * px, y + 4 * px, 7 * px, 4 * px, glass)
+        drawPxRect(x + 13 * px, y + 4 * px, 2 * px, px, glassGlint)
+        drawPxRect(x + 20 * px, y + 4 * px, 3 * px, px, glassGlint)
 
-    private fun DrawScope.drawPeppaCrew(
-        pigX: Float,
-        pigY: Float,
-        deckY: Float,
-        wavePhase: Float,
-        crewMood: CrewMood,
-        recoil: Float,
-        ink: Color,
-        c: Palette
-    ) {
-        val isChad = crewMood == CrewMood.SAVINGS_FINISH
-        val pigPink = if (isChad) Color(0xFFF29BB2) else Color(0xFFFFB5C5)
-        val pigShade = if (isChad) Color(0xFFD9728F) else Color(0xFFE58CA3)
-        val cheekRose = Color(0xFFFF7A9A)
+        // Main body silhouette (wedge / coupe / sedan cues)
+        drawPxRect(x + px, y + 8 * px, 39 * px, 10 * px, outline)
+        drawPxRect(x + 2 * px, y + 9 * px, 37 * px, 8 * px, model.body)
 
-        // Curly tail
-        val tailCurl = Path().apply {
-            moveTo(pigX - 14.dp.toPx(), pigY + 17.dp.toPx())
-            quadraticBezierTo(pigX - 25.dp.toPx(), pigY + 12.dp.toPx() + sin(wavePhase * 2f) * 3.dp.toPx(),
-                pigX - 21.dp.toPx(), pigY + 6.dp.toPx())
-        }
-        drawPath(tailCurl, ink, style = Stroke(width = 2.4.dp.toPx(), cap = StrokeCap.Round))
+        // Hood & roof highlight
+        drawPxRect(x + 27 * px, y + 8 * px, 11 * px, 2 * px, model.highlight)
+        drawPxRect(x + 11 * px, y + 2 * px, 15 * px, px, model.highlight)
 
-        // Torso + sailor collar
-        val torsoW = if (isChad) 34.dp.toPx() else 28.dp.toPx()
-        drawRoundRect(pigPink, Offset(pigX - torsoW * 0.5f, pigY + 2.dp.toPx()), Size(torsoW, 22.dp.toPx()), CornerRadius(11.dp.toPx(), 11.dp.toPx()))
-        drawRoundRect(c.coral, Offset(pigX - torsoW * 0.44f, pigY + 3.dp.toPx()), Size(torsoW * 0.88f, 6.dp.toPx()), CornerRadius(3.dp.toPx(), 3.dp.toPx()))
-        drawRoundRect(ink, Offset(pigX - torsoW * 0.5f, pigY + 2.dp.toPx()), Size(torsoW, 22.dp.toPx()), CornerRadius(11.dp.toPx(), 11.dp.toPx()), style = Stroke(1.6.dp.toPx()))
-
-        // Ears
-        drawOval(pigPink, Offset(pigX - 15.dp.toPx(), pigY - 22.dp.toPx()), Size(8.dp.toPx(), 13.dp.toPx()))
-        drawOval(pigPink, Offset(pigX - 2.dp.toPx(), pigY - 23.dp.toPx()), Size(8.dp.toPx(), 13.dp.toPx()))
-        drawOval(ink, Offset(pigX - 15.dp.toPx(), pigY - 22.dp.toPx()), Size(8.dp.toPx(), 13.dp.toPx()), style = Stroke(1.6.dp.toPx()))
-        drawOval(ink, Offset(pigX - 2.dp.toPx(), pigY - 23.dp.toPx()), Size(8.dp.toPx(), 13.dp.toPx()), style = Stroke(1.6.dp.toPx()))
-
-        if (isChad) {
-            // Chiseled Chad Peppa head + sharp jawline mog
-            val chadHead = Path().apply {
-                moveTo(pigX - 17.dp.toPx(), pigY - 12.dp.toPx())
-                lineTo(pigX + 13.dp.toPx(), pigY - 13.dp.toPx())
-                lineTo(pigX + 27.dp.toPx(), pigY - 4.dp.toPx())
-                lineTo(pigX + 21.dp.toPx(), pigY + 4.dp.toPx())
-                lineTo(pigX + 14.dp.toPx(), pigY + 15.dp.toPx())
-                lineTo(pigX - 4.dp.toPx(), pigY + 14.dp.toPx())
-                lineTo(pigX - 18.dp.toPx(), pigY + 4.dp.toPx())
-                close()
-            }
-            drawPath(chadHead, pigPink)
-            drawLine(pigShade, Offset(pigX + 20.dp.toPx(), pigY + 3.dp.toPx()), Offset(pigX + 14.dp.toPx(), pigY + 14.dp.toPx()), strokeWidth = 3.dp.toPx(), cap = StrokeCap.Round)
-            drawPath(chadHead, ink, style = Stroke(width = 2.dp.toPx(), join = StrokeJoin.Round))
-
-            drawLine(ink, Offset(pigX - 11.dp.toPx(), pigY - 6.dp.toPx()), Offset(pigX - 1.dp.toPx(), pigY - 3.dp.toPx()), strokeWidth = 2.6.dp.toPx(), cap = StrokeCap.Round)
-            drawLine(ink, Offset(pigX + 2.dp.toPx(), pigY - 3.dp.toPx()), Offset(pigX + 12.dp.toPx(), pigY - 6.dp.toPx()), strokeWidth = 2.6.dp.toPx(), cap = StrokeCap.Round)
-            drawOval(ink, Offset(pigX - 10.dp.toPx(), pigY - 3.dp.toPx()), Size(7.dp.toPx(), 3.2.dp.toPx()))
-            drawOval(ink, Offset(pigX + 3.dp.toPx(), pigY - 3.dp.toPx()), Size(7.dp.toPx(), 3.2.dp.toPx()))
-
-            drawCircle(ink, radius = 1.6.dp.toPx(), center = Offset(pigX + 20.dp.toPx(), pigY - 1.dp.toPx()))
-            drawCircle(ink, radius = 1.6.dp.toPx(), center = Offset(pigX + 24.dp.toPx(), pigY - 1.dp.toPx()))
-
-            val sparkle = Color(0xFFFFF3B0)
-            drawCircle(sparkle, radius = 2.4.dp.toPx(), center = Offset(pigX + 28.dp.toPx(), pigY - 16.dp.toPx()))
-            drawCircle(sparkle, radius = 1.8.dp.toPx(), center = Offset(pigX - 24.dp.toPx(), pigY - 10.dp.toPx()))
-        } else {
-            drawOval(pigPink, Offset(pigX - 16.dp.toPx(), pigY - 14.dp.toPx()), Size(32.dp.toPx(), 25.dp.toPx()))
-            drawRoundRect(pigPink, Offset(pigX + 8.dp.toPx(), pigY - 9.dp.toPx()), Size(18.dp.toPx(), 12.dp.toPx()), CornerRadius(6.dp.toPx(), 6.dp.toPx()))
-            drawOval(pigPink, Offset(pigX - 16.dp.toPx(), pigY - 14.dp.toPx()), Size(32.dp.toPx(), 25.dp.toPx()))
-            drawOval(ink, Offset(pigX - 16.dp.toPx(), pigY - 14.dp.toPx()), Size(32.dp.toPx(), 25.dp.toPx()), style = Stroke(1.8.dp.toPx()))
-            drawRoundRect(ink, Offset(pigX + 8.dp.toPx(), pigY - 9.dp.toPx()), Size(18.dp.toPx(), 12.dp.toPx()), CornerRadius(6.dp.toPx(), 6.dp.toPx()), style = Stroke(1.8.dp.toPx()))
-
-            drawCircle(pigShade, radius = 1.7.dp.toPx(), center = Offset(pigX + 19.dp.toPx(), pigY - 3.dp.toPx()))
-            drawCircle(pigShade, radius = 1.7.dp.toPx(), center = Offset(pigX + 23.dp.toPx(), pigY - 3.dp.toPx()))
-            drawCircle(cheekRose.copy(alpha = 0.55f), radius = 3.5.dp.toPx(), center = Offset(pigX - 6.dp.toPx(), pigY + 4.dp.toPx()))
-
-            drawCircle(Color.White, radius = 3.8.dp.toPx(), center = Offset(pigX - 5.dp.toPx(), pigY - 5.dp.toPx()))
-            drawCircle(Color.White, radius = 3.8.dp.toPx(), center = Offset(pigX + 6.dp.toPx(), pigY - 5.dp.toPx()))
-            drawCircle(ink, radius = 2.1.dp.toPx(), center = Offset(pigX - 4.5.dp.toPx(), pigY - 5.dp.toPx()))
-            drawCircle(ink, radius = 2.1.dp.toPx(), center = Offset(pigX + 6.5.dp.toPx(), pigY - 5.dp.toPx()))
-
-            if (crewMood == CrewMood.THREAT || crewMood == CrewMood.SAVINGS_FLEX_GUN) {
-                drawLine(ink, Offset(pigX - 10.dp.toPx(), pigY - 10.dp.toPx()), Offset(pigX - 1.dp.toPx(), pigY - 7.dp.toPx()), strokeWidth = 2.2.dp.toPx(), cap = StrokeCap.Round)
-                drawLine(ink, Offset(pigX + 11.dp.toPx(), pigY - 10.dp.toPx()), Offset(pigX + 2.dp.toPx(), pigY - 7.dp.toPx()), strokeWidth = 2.2.dp.toPx(), cap = StrokeCap.Round)
-            }
-
-            if (crewMood == CrewMood.THREAT) {
-                drawLine(ink, Offset(pigX - 6.dp.toPx(), pigY + 7.dp.toPx()), Offset(pigX + 5.dp.toPx(), pigY + 7.dp.toPx()), strokeWidth = 1.8.dp.toPx(), cap = StrokeCap.Round)
-            } else {
-                drawArc(ink, 0f, 180f, false, Offset(pigX - 7.dp.toPx(), pigY + 4.dp.toPx()), Size(13.dp.toPx(), 6.dp.toPx()), style = Stroke(1.8.dp.toPx(), cap = StrokeCap.Round))
-            }
+        // Lower side skirt & shading
+        drawPxRect(x + 3 * px, y + 14 * px, 35 * px, 3 * px, model.shade)
+        if (model == PixelCarModel.BMW_M3 || model == PixelCarModel.BMW_M5) {
+            // Subtle M tri-color stripe on fender
+            drawPxRect(x + 28 * px, y + 10 * px, 2 * px, px, Color(0xFF00A8E8))
+            drawPxRect(x + 30 * px, y + 10 * px, 2 * px, px, Color(0xFF3A4F9E))
+            drawPxRect(x + 32 * px, y + 10 * px, 2 * px, px, Color(0xFFE63946))
         }
 
-        // Trotters / Gun props
-        when (crewMood) {
-            CrewMood.NORMAL, CrewMood.SAVINGS_FINISH -> {
-                drawCircle(pigPink, radius = 4.2.dp.toPx(), center = Offset(pigX - 9.dp.toPx(), deckY - 1.dp.toPx()))
-                drawCircle(pigPink, radius = 4.2.dp.toPx(), center = Offset(pigX + 9.dp.toPx(), deckY - 1.dp.toPx()))
-                drawCircle(ink, radius = 4.2.dp.toPx(), center = Offset(pigX - 9.dp.toPx(), deckY - 1.dp.toPx()), style = Stroke(1.4.dp.toPx()))
-                drawCircle(ink, radius = 4.2.dp.toPx(), center = Offset(pigX + 9.dp.toPx(), deckY - 1.dp.toPx()), style = Stroke(1.4.dp.toPx()))
-            }
-            CrewMood.THREAT -> {
-                drawCircle(pigPink, radius = 4.2.dp.toPx(), center = Offset(pigX - 9.dp.toPx(), deckY - 1.dp.toPx()))
-                drawCartoonPistol(origin = Offset(pigX + 12.dp.toPx(), pigY + 8.dp.toPx()), angleDeg = -8f - recoil * 12f, ink = ink)
-                drawCircle(pigPink, radius = 4.2.dp.toPx(), center = Offset(pigX + 13.dp.toPx(), pigY + 9.dp.toPx()))
-            }
-            CrewMood.SAVINGS_FLEX_GUN -> {
-                drawCartoonPistol(origin = Offset(pigX + 13.dp.toPx(), pigY + 2.dp.toPx()), angleDeg = -58f - recoil * 14f, ink = ink)
-                drawCircle(pigPink, radius = 4.2.dp.toPx(), center = Offset(pigX + 13.dp.toPx(), pigY + 5.dp.toPx()))
-                drawCircle(pigPink, radius = 4.2.dp.toPx(), center = Offset(pigX - 10.dp.toPx(), pigY + 4.dp.toPx()))
-            }
-            CrewMood.SAVINGS_THROW_GUN -> {
-                drawCircle(pigPink, radius = 4.2.dp.toPx(), center = Offset(pigX - 9.dp.toPx(), deckY - 1.dp.toPx()))
-                drawCircle(pigPink, radius = 4.2.dp.toPx(), center = Offset(pigX + 14.dp.toPx(), pigY + 2.dp.toPx()))
-            }
-        }
-    }
+        // Tail lights (brighter red on EXPENSE_REV)
+        val tailColor = if (mood == CarMood.EXPENSE_REV) Color(0xFFFF1E1E) else Color(0xFFC92A2A)
+        drawPxRect(x + 2 * px, y + 10 * px, 3 * px, 3 * px, tailColor)
 
-    private fun DrawScope.drawCartoonPistol(origin: Offset, angleDeg: Float, ink: Color) {
-        rotate(degrees = angleDeg, pivot = origin) {
-            drawRoundRect(
-                color = Color(0xFF4A5560),
-                topLeft = Offset(origin.x, origin.y - 5.dp.toPx()),
-                size = Size(18.dp.toPx(), 6.5.dp.toPx()),
-                cornerRadius = CornerRadius(2.dp.toPx(), 2.dp.toPx())
-            )
-            val grip = Path().apply {
-                moveTo(origin.x + 1.dp.toPx(), origin.y + 1.dp.toPx())
-                lineTo(origin.x + 7.dp.toPx(), origin.y + 1.dp.toPx())
-                lineTo(origin.x + 5.dp.toPx(), origin.y + 10.dp.toPx())
-                lineTo(origin.x - 1.dp.toPx(), origin.y + 9.dp.toPx())
-                close()
-            }
-            drawPath(grip, Color(0xFF7B4B2A))
-            drawRoundRect(ink, Offset(origin.x, origin.y - 5.dp.toPx()), Size(18.dp.toPx(), 6.5.dp.toPx()), CornerRadius(2.dp.toPx(), 2.dp.toPx()), style = Stroke(1.6.dp.toPx()))
-            drawPath(grip, ink, style = Stroke(1.6.dp.toPx(), join = StrokeJoin.Round))
+        // Headlights + DRL
+        drawPxRect(x + 37 * px, y + 10 * px, 3 * px, 3 * px, model.accentLight)
+        drawPxRect(x + 38 * px, y + 11 * px, 2 * px, px, Color.White)
+
+        // Exhaust tips
+        drawPxRect(x, exhaustY, 2 * px, 2 * px, rimColor)
+        if (model.quadExhaust) {
+            drawPxRect(x, exhaustY - 2 * px, 2 * px, px, rimColor)
+        }
+
+        // Wheels + spinning spokes
+        for (wheelX in listOf(x + 7 * px, x + 29 * px)) {
+            drawPxRect(wheelX, y + 13 * px, 7 * px, 7 * px, tireColor)
+            drawPxRect(wheelX + 2 * px, y + 15 * px, 3 * px, 3 * px, rimColor)
+            val spokeOffset = ((tick * 12).toInt() % 3) * px
+            drawPxRect(wheelX + spokeOffset, y + 16 * px, px, px, outline)
         }
     }
 
