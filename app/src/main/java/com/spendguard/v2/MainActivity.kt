@@ -67,101 +67,49 @@ enum class PixelCarModel(
     val hasMSTripes: Boolean = false
 ) {
     S15_LIVERY(
-        shortName = "S15",
-        body = Color(0xFFF4F6F8),
-        shade = Color(0xFFC6CFD8),
-        highlight = Color(0xFFFFFFFF),
-        wheelColor = Color(0xFF7FD92B),
-        accentLight = Color(0xFFE8F6FF),
-        hasBigWing = true,
-        quadExhaust = false,
-        animeLivery = true
+        shortName = "S15", body = Color(0xFFF4F6F8), shade = Color(0xFFC6CFD8),
+        highlight = Color(0xFFFFFFFF), wheelColor = Color(0xFF7FD92B), accentLight = Color(0xFFE8F6FF),
+        hasBigWing = true, quadExhaust = false, animeLivery = true
     ),
     GTR_R34(
-        shortName = "R34",
-        body = Color(0xFF1D6FE5),
-        shade = Color(0xFF113F8A),
-        highlight = Color(0xFF6EB2FF),
-        wheelColor = Color(0xFFD8E0E8),
-        accentLight = Color(0xFFDFF4FF),
-        hasBigWing = true,
-        quadExhaust = false
+        shortName = "R34", body = Color(0xFF1D6FE5), shade = Color(0xFF113F8A),
+        highlight = Color(0xFF6EB2FF), wheelColor = Color(0xFFD8E0E8), accentLight = Color(0xFFDFF4FF),
+        hasBigWing = true, quadExhaust = false
     ),
     BMW_E46(
-        shortName = "E46",
-        body = Color(0xFF5D7B9B),
-        shade = Color(0xFF33475E),
-        highlight = Color(0xFFA7C2DC),
-        wheelColor = Color(0xFFC6D0DA),
-        accentLight = Color(0xFFFFF3C4),
-        hasBigWing = false,
-        quadExhaust = false
+        shortName = "E46", body = Color(0xFF5D7B9B), shade = Color(0xFF33475E),
+        highlight = Color(0xFFA7C2DC), wheelColor = Color(0xFFC6D0DA), accentLight = Color(0xFFFFF3C4),
+        hasBigWing = false, quadExhaust = false
     ),
     BMW_M3(
-        shortName = "M3",
-        body = Color(0xFF2AA3C6),
-        shade = Color(0xFF165B73),
-        highlight = Color(0xFF8BE2FA),
-        wheelColor = Color(0xFFE4E9EE),
-        accentLight = Color(0xFFFFFFFF),
-        hasBigWing = true,
-        quadExhaust = true,
-        hasMSTripes = true
+        shortName = "M3", body = Color(0xFF2AA3C6), shade = Color(0xFF165B73),
+        highlight = Color(0xFF8BE2FA), wheelColor = Color(0xFFE4E9EE), accentLight = Color(0xFFFFFFFF),
+        hasBigWing = true, quadExhaust = true, hasMSTripes = true
     ),
     BMW_M5(
-        shortName = "M5",
-        body = Color(0xFF3B4352),
-        shade = Color(0xFF1F242E),
-        highlight = Color(0xFF8592A6),
-        wheelColor = Color(0xFFB5C0CC),
-        accentLight = Color(0xFFE8F4FF),
-        hasBigWing = false,
-        quadExhaust = true,
-        hasMSTripes = true
+        shortName = "M5", body = Color(0xFF3B4352), shade = Color(0xFF1F242E),
+        highlight = Color(0xFF8592A6), wheelColor = Color(0xFFB5C0CC), accentLight = Color(0xFFE8F4FF),
+        hasBigWing = false, quadExhaust = true, hasMSTripes = true
     ),
     FERRARI_F40(
-        shortName = "F40",
-        body = Color(0xFFE02B2B),
-        shade = Color(0xFF8F1212),
-        highlight = Color(0xFFFF7A7A),
-        wheelColor = Color(0xFFD5DCE4),
-        accentLight = Color(0xFFFFF0A8),
-        hasBigWing = true,
-        quadExhaust = true
+        shortName = "F40", body = Color(0xFFE02B2B), shade = Color(0xFF8F1212),
+        highlight = Color(0xFFFF7A7A), wheelColor = Color(0xFFD5DCE4), accentLight = Color(0xFFFFF0A8),
+        hasBigWing = true, quadExhaust = true
     ),
     HONDA_NSX(
-        shortName = "NSX",
-        body = Color(0xFFE8EDF2),
-        shade = Color(0xFF9AA7B5),
-        highlight = Color(0xFFFFFFFF),
-        wheelColor = Color(0xFFE3B23C),
-        accentLight = Color(0xFFFFF6D6),
-        hasBigWing = true,
-        quadExhaust = false
+        shortName = "NSX", body = Color(0xFFE8EDF2), shade = Color(0xFF9AA7B5),
+        highlight = Color(0xFFFFFFFF), wheelColor = Color(0xFFE3B23C), accentLight = Color(0xFFFFF6D6),
+        hasBigWing = true, quadExhaust = false
     ),
     SUPRA_MK4(
-        shortName = "SUPRA",
-        body = Color(0xFFD6362E),
-        shade = Color(0xFF821914),
-        highlight = Color(0xFFFF857A),
-        wheelColor = Color(0xFFCFD8E3),
-        accentLight = Color(0xFFEAF7FF),
-        hasBigWing = true,
-        quadExhaust = false
+        shortName = "SUPRA", body = Color(0xFFD6362E), shade = Color(0xFF821914),
+        highlight = Color(0xFFFF857A), wheelColor = Color(0xFFCFD8E3), accentLight = Color(0xFFEAF7FF),
+        hasBigWing = true, quadExhaust = false
     )
 }
 
-enum class CarMood {
-    CRUISE,
-    EXPENSE_REV,
-    SAVINGS_BOOST
-}
-
-enum class PendingReaction {
-    NONE,
-    EXPENSE,
-    SAVINGS
-}
+enum class CarMood { CRUISE, EXPENSE_REV, SAVINGS_BOOST }
+enum class PendingReaction { NONE, EXPENSE, SAVINGS }
 
 data class Item(val id: Long, val name: String, val amount: Long, val bill: Boolean, val paid: Boolean = false)
 
@@ -217,21 +165,12 @@ class MainActivity : ComponentActivity() {
             Surface(Modifier.fillMaxSize(), color = c.bg) {
                 val nextIndex = (carIndex + 1) % models.size
                 Screen(
-                    c = c,
-                    items = items,
-                    setItems = { items = it; save() },
-                    budget = budget,
-                    setBudget = { budget = it; save() },
-                    savings = savings,
-                    setSavings = { savings = it; save() },
-                    dark = dark,
-                    toggleDark = { dark = !dark; save() },
-                    carModel = models[carIndex],
-                    nextCarModel = models[nextIndex],
-                    cycleCar = {
-                        carIndex = nextIndex
-                        save()
-                    }
+                    c = c, items = items, setItems = { items = it; save() },
+                    budget = budget, setBudget = { budget = it; save() },
+                    savings = savings, setSavings = { savings = it; save() },
+                    dark = dark, toggleDark = { dark = !dark; save() },
+                    carModel = models[carIndex], nextCarModel = models[nextIndex],
+                    cycleCar = { carIndex = nextIndex; save() }
                 )
             }
         }
@@ -239,34 +178,23 @@ class MainActivity : ComponentActivity() {
 
     @Composable
     fun PopSurface(
-        onClick: () -> Unit,
-        modifier: Modifier = Modifier,
-        shape: Shape = RoundedCornerShape(12.dp),
-        color: Color = Color.Unspecified,
-        border: BorderStroke? = null,
-        pressedScale: Float = 0.94f,
+        onClick: () -> Unit, modifier: Modifier = Modifier, shape: Shape = RoundedCornerShape(12.dp),
+        color: Color = Color.Unspecified, border: BorderStroke? = null, pressedScale: Float = 0.94f,
         content: @Composable BoxScope.() -> Unit
     ) {
         val interaction = remember { MutableInteractionSource() }
         val pressed by interaction.collectIsPressedAsState()
         val scale by animateFloatAsState(
             targetValue = if (pressed) pressedScale else 1f,
-            animationSpec = spring(
-                dampingRatio = Spring.DampingRatioMediumBouncy,
-                stiffness = Spring.StiffnessMediumLow
-            ),
+            animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMediumLow),
             label = "popScale"
         )
         Surface(
             onClick = onClick,
-            modifier = modifier.graphicsLayer {
-                scaleX = scale
-                scaleY = scale
-            },
+            modifier = modifier.graphicsLayer { scaleX = scale; scaleY = scale },
             shape = shape,
             color = if (color == Color.Unspecified) MaterialTheme.colorScheme.surface else color,
-            border = border,
-            interactionSource = interaction
+            border = border, interactionSource = interaction
         ) {
             Box(contentAlignment = Alignment.Center, content = content)
         }
@@ -303,22 +231,11 @@ class MainActivity : ComponentActivity() {
                 reactionCycle++
             }
         }
-
         LaunchedEffect(reactionCycle) {
             if (reactionCycle == 0 || activeReaction == PendingReaction.NONE) return@LaunchedEffect
             when (activeReaction) {
-                PendingReaction.EXPENSE -> {
-                    carMood = CarMood.EXPENSE_REV
-                    delay(CAR_LOOP_MS)
-                    carMood = CarMood.CRUISE
-                    activeReaction = PendingReaction.NONE
-                }
-                PendingReaction.SAVINGS -> {
-                    carMood = CarMood.SAVINGS_BOOST
-                    delay(CAR_LOOP_MS)
-                    carMood = CarMood.CRUISE
-                    activeReaction = PendingReaction.NONE
-                }
+                PendingReaction.EXPENSE -> { carMood = CarMood.EXPENSE_REV; delay(CAR_LOOP_MS); carMood = CarMood.CRUISE; activeReaction = PendingReaction.NONE }
+                PendingReaction.SAVINGS -> { carMood = CarMood.SAVINGS_BOOST; delay(CAR_LOOP_MS); carMood = CarMood.CRUISE; activeReaction = PendingReaction.NONE }
                 PendingReaction.NONE -> Unit
             }
         }
@@ -332,6 +249,18 @@ class MainActivity : ComponentActivity() {
         val daysLeft = totalDays - cal.get(Calendar.DAY_OF_MONTH) + 1
         val fraction = if (budget > 0L) (free.toFloat() / budget.toFloat()).coerceIn(0f, 1f) else 0f
 
+        // ---- Scroll-driven reveal ----
+        val listState = rememberLazyListState()
+        val fadeDistancePx = with(LocalDensity.current) { 220.dp.toPx() }
+        val rawProgress by remember {
+            derivedStateOf {
+                if (listState.firstVisibleItemIndex > 0) 1f
+                else (listState.firstVisibleItemScrollOffset / fadeDistancePx).coerceIn(0f, 1f)
+            }
+        }
+        val contentReveal by animateFloatAsState(rawProgress, tween(260), label = "contentReveal")
+        val buttonAlpha by animateFloatAsState(1f - rawProgress, tween(260), label = "buttonFade")
+
         Box(Modifier.fillMaxSize().systemBarsPadding()) {
             Column(Modifier.fillMaxSize()) {
 
@@ -340,51 +269,26 @@ class MainActivity : ComponentActivity() {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             PopSurface(
-                                onClick = { budgetOpen = true },
-                                shape = RoundedCornerShape(10.dp),
-                                color = c.card,
-                                border = BorderStroke(1.dp, c.divider),
-                                pressedScale = 0.92f
+                                onClick = { budgetOpen = true }, shape = RoundedCornerShape(10.dp),
+                                color = c.card, border = BorderStroke(1.dp, c.divider), pressedScale = 0.92f
                             ) {
-                                Text(
-                                    "Budget · ${rs(budget)}",
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = c.accent,
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                                )
+                                Text("Budget · ${rs(budget)}", fontSize = 11.sp, fontWeight = FontWeight.SemiBold,
+                                    color = c.accent, modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp))
                             }
                             Text(now("MMMM yyyy"), fontSize = 13.sp, color = c.sub)
                             Text("SpendGuard", fontWeight = FontWeight.SemiBold, fontSize = 15.sp, color = c.text)
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            PopSurface(onClick = { savingsOpen = true }, modifier = Modifier.size(40.dp),
+                                shape = CircleShape, color = c.gold, pressedScale = 0.88f) { Text("🪙", fontSize = 18.sp) }
+                            PopSurface(onClick = toggleDark, modifier = Modifier.size(40.dp),
+                                shape = CircleShape, color = c.card, pressedScale = 0.88f) { Text(if (dark) "☀" else "🌙", fontSize = 18.sp) }
                             PopSurface(
-                                onClick = { savingsOpen = true },
-                                modifier = Modifier.size(40.dp),
-                                shape = CircleShape,
-                                color = c.gold,
-                                pressedScale = 0.88f
-                            ) { Text("🪙", fontSize = 18.sp) }
-                            PopSurface(
-                                onClick = toggleDark,
-                                modifier = Modifier.size(40.dp),
-                                shape = CircleShape,
-                                color = c.card,
-                                pressedScale = 0.88f
-                            ) { Text(if (dark) "☀" else "🌙", fontSize = 18.sp) }
-                            PopSurface(
-                                onClick = cycleCar,
-                                modifier = Modifier.height(40.dp),
-                                shape = RoundedCornerShape(20.dp),
-                                color = c.card,
-                                border = BorderStroke(1.dp, nextCarModel.highlight.copy(alpha = 0.65f)),
-                                pressedScale = 0.92f
+                                onClick = cycleCar, modifier = Modifier.height(40.dp), shape = RoundedCornerShape(20.dp),
+                                color = c.card, border = BorderStroke(1.dp, nextCarModel.highlight.copy(alpha = 0.65f)), pressedScale = 0.92f
                             ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 10.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
-                                ) {
+                                Row(modifier = Modifier.padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                                     Text("🚗", fontSize = 15.sp)
                                     Text(nextCarModel.shortName, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = c.text)
                                 }
@@ -394,7 +298,7 @@ class MainActivity : ComponentActivity() {
                     Spacer(Modifier.height(14.dp))
                     PopSurface(
                         onClick = { adding = true },
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier.fillMaxWidth().graphicsLayer { alpha = buttonAlpha },
                         shape = RoundedCornerShape(16.dp),
                         color = if (bills) c.gold else c.accent,
                         pressedScale = 0.97f
@@ -406,62 +310,72 @@ class MainActivity : ComponentActivity() {
                     }
                 }
 
-                // ---- Scrollable middle ----
-                LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(24.dp, 18.dp, 24.dp, 16.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                // ---- Scrollable middle (fades in from behind as you scroll) ----
+                LazyColumn(
+                    modifier = Modifier.weight(1f),
+                    state = listState,
+                    contentPadding = PaddingValues(24.dp, 18.dp, 24.dp, 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
                     item {
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
-                            Thermometer(fraction, c, Modifier.width(64.dp))
-                            Column(Modifier.weight(1f).height(200.dp), verticalArrangement = Arrangement.SpaceBetween) {
-                                Column {
-                                    Text("Free to spend", fontSize = 13.sp, color = c.sub)
-                                    val animatedFree by animateIntAsState(free.toInt(), tween(600), label = "free")
-                                    Text(rs(animatedFree.toLong()), fontSize = 38.sp, fontWeight = FontWeight.ExtraBold,
-                                        color = if (free < 0) c.coral else c.text)
-                                    Text(if (free < 0) "You are over budget"
-                                        else "${rs(if (daysLeft > 0) free / daysLeft else free)} a day · $daysLeft days left",
-                                        fontSize = 13.sp, color = c.accent)
-                                }
-                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                    DayDial(daysLeft, totalDays, c)
-                                    Text("Days remaining this month, at your current pace.",
-                                        fontSize = 12.sp, color = c.sub, modifier = Modifier.width(140.dp))
+                        Column(Modifier.graphicsLayer {
+                            alpha = contentReveal
+                            translationY = (1f - contentReveal) * 36.dp.toPx()
+                        }) {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+                                Thermometer(fraction, c, Modifier.width(64.dp))
+                                Column(Modifier.weight(1f).height(200.dp), verticalArrangement = Arrangement.SpaceBetween) {
+                                    Column {
+                                        Text("Free to spend", fontSize = 13.sp, color = c.sub)
+                                        val animatedFree by animateIntAsState(free.toInt(), tween(600), label = "free")
+                                        Text(rs(animatedFree.toLong()), fontSize = 38.sp, fontWeight = FontWeight.ExtraBold,
+                                            color = if (free < 0) c.coral else c.text)
+                                        Text(if (free < 0) "You are over budget"
+                                            else "${rs(if (daysLeft > 0) free / daysLeft else free)} a day · $daysLeft days left",
+                                            fontSize = 13.sp, color = c.accent)
+                                    }
+                                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                        DayDial(daysLeft, totalDays, c)
+                                        Text("Days remaining this month, at your current pace.",
+                                            fontSize = 12.sp, color = c.sub, modifier = Modifier.width(140.dp))
+                                    }
                                 }
                             }
-                        }
-                        Spacer(Modifier.height(24.dp))
-                        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(c.card).padding(14.dp, 14.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween) {
-                            Stat("Spent", rs(spent), c.coral, c)
-                            Box(Modifier.width(1.dp).fillMaxHeight().background(c.divider))
-                            Stat("Reserved bills", rs(reserved), c.gold, c)
-                        }
-                        Spacer(Modifier.height(20.dp))
-                        Row(
-                            Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
+                            Spacer(Modifier.height(24.dp))
+                            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(c.card).padding(14.dp, 14.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween) {
+                                Stat("Spent", rs(spent), c.coral, c)
+                                Box(Modifier.width(1.dp).fillMaxHeight().background(c.divider))
+                                Stat("Reserved bills", rs(reserved), c.gold, c)
+                            }
+                            Spacer(Modifier.height(20.dp))
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                                 PillTab("Spending", tab == 0, c) { tab = 0 }
                                 PillTab("Reserved bills", tab == 1, c) { tab = 1 }
                             }
+                            Spacer(Modifier.height(16.dp))
+                            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                                PixelRpmGauge(spent = spent, c = c)
+                            }
+                            Spacer(Modifier.height(14.dp))
                         }
-                        Spacer(Modifier.height(16.dp))
-                        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                            PixelRpmGauge(spent = spent, c = c)
-                        }
-                        Spacer(Modifier.height(14.dp))
                     }
                     val shown = items.filter { it.bill == bills }.reversed()
                     if (shown.isEmpty()) item {
                         Text(if (bills) "Add your gym fee, extras or savings to set that money aside."
                             else "Nothing spent yet. Add your first expense.",
-                            Modifier.padding(4.dp, 12.dp), color = c.sub, fontSize = 13.sp)
+                            Modifier.padding(4.dp, 12.dp).graphicsLayer {
+                                alpha = contentReveal; translationY = (1f - contentReveal) * 36.dp.toPx()
+                            }, color = c.sub, fontSize = 13.sp)
                     }
                     items(shown, key = { it.id }) { x ->
-                        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(c.card)
-                            .clickable { deleting = x }.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Row(
+                            Modifier.fillMaxWidth()
+                                .graphicsLayer { alpha = contentReveal; translationY = (1f - contentReveal) * 36.dp.toPx() }
+                                .clip(RoundedCornerShape(14.dp)).background(c.card)
+                                .clickable { deleting = x }.padding(16.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
                             Column(Modifier.weight(1f)) {
                                 Text(x.name, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, color = c.text)
                                 Text(if (!x.bill) now("d MMM, h:mm a", x.id) else if (x.paid) "Paid" else "Set aside",
@@ -477,12 +391,8 @@ class MainActivity : ComponentActivity() {
 
                 // ---- Fixed footer: Ridge + Guardrail + Road + Bouncing Pixel Cars ----
                 PixelHighwayScene(
-                    c = c,
-                    carModel = carModel,
-                    surgeSignal = surgeSignal,
-                    carMood = carMood,
-                    onCycleProgress = { carCycleProgress = it },
-                    modifier = Modifier.fillMaxWidth()
+                    c = c, carModel = carModel, surgeSignal = surgeSignal, carMood = carMood,
+                    onCycleProgress = { carCycleProgress = it }, modifier = Modifier.fillMaxWidth()
                 )
             }
         }
@@ -491,26 +401,17 @@ class MainActivity : ComponentActivity() {
             if (bills) listOf("Gym fee", "Extras", "Savings") else listOf("Food", "Transport", "Internet"),
             { adding = false }) { name, amount ->
             setItems(items + Item(System.currentTimeMillis(), name, amount, bills))
-            if (!bills) {
-                pendingReaction = PendingReaction.EXPENSE
-            }
+            if (!bills) pendingReaction = PendingReaction.EXPENSE
             adding = false
         }
         if (budgetOpen) BudgetEntry(
-            c = c,
-            current = budget,
-            close = { budgetOpen = false },
+            c = c, current = budget, close = { budgetOpen = false },
             onAdd = { newValue -> setBudget(newValue); budgetOpen = false },
             onSubtract = { newValue -> setBudget(newValue); budgetOpen = false },
             onReset = { setBudget(MONTHLY_BUDGET); budgetOpen = false }
         )
         if (savingsOpen) SavingsEntry(c, savings, { savingsOpen = false },
-            onAdd = { newValue ->
-                setSavings(newValue)
-                surgeSignal++
-                pendingReaction = PendingReaction.SAVINGS
-                savingsOpen = false
-            },
+            onAdd = { newValue -> setSavings(newValue); surgeSignal++; pendingReaction = PendingReaction.SAVINGS; savingsOpen = false },
             onSubtract = { newValue -> setSavings(newValue); savingsOpen = false }
         )
         deleting?.let { x ->
@@ -522,26 +423,40 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    // ---------- Circular pixel RPM-style spend gauge ----------
+    // ---------- Circular pixel RPM-style spend gauge, with metallic bezel ----------
     @Composable
     fun PixelRpmGauge(spent: Long, c: Palette, modifier: Modifier = Modifier) {
         val animatedSpent by animateFloatAsState(
-            targetValue = spent.coerceAtLeast(0L).toFloat(),
-            animationSpec = tween(450),
-            label = "rpmSpend"
+            targetValue = spent.coerceAtLeast(0L).toFloat(), animationSpec = tween(450), label = "rpmSpend"
         )
         val maxScale = 9000f
         val startAngle = 135f
         val sweep = 270f
 
-        Box(modifier.size(132.dp), contentAlignment = Alignment.Center) {
+        Box(modifier.size(148.dp), contentAlignment = Alignment.Center) {
             Canvas(Modifier.fillMaxSize()) {
                 val px = 2.5.dp.toPx()
                 val center = Offset(size.width / 2f, size.height / 2f)
-                val radius = size.width / 2f - 14.dp.toPx()
+                val outerR = size.width / 2f - 4.dp.toPx()
+                val bezelThickness = 12.dp.toPx()
+                val radius = outerR - bezelThickness
 
-                fun angleFor(value: Float) =
-                    Math.toRadians((startAngle + (value / maxScale) * sweep).toDouble())
+                // metallic casing: layered rings for a brushed-steel look
+                drawCircle(Color(0xFF3A3F45), radius = outerR, center = center)
+                drawCircle(
+                    Brush.sweepGradient(
+                        listOf(
+                            Color(0xFF6B7178), Color(0xFFB8BEC4), Color(0xFF888E95),
+                            Color(0xFFDADEE2), Color(0xFF6B7178)
+                        ),
+                        center = center
+                    ),
+                    radius = outerR, center = center, style = Stroke(bezelThickness)
+                )
+                drawCircle(Color(0xFF15171A), radius = outerR - bezelThickness - 1.dp.toPx(), center = center, style = Stroke(2.dp.toPx()))
+                drawCircle(c.bg, radius = outerR - bezelThickness - 2.dp.toPx(), center = center)
+
+                fun angleFor(value: Float) = Math.toRadians((startAngle + (value / maxScale) * sweep).toDouble())
 
                 var rv = 7000f
                 while (rv <= 9000f) {
@@ -556,8 +471,7 @@ class MainActivity : ComponentActivity() {
                     val value = k * 1000f
                     val ang = angleFor(value)
                     val tickColor = if (k >= 7) Color(0xFFFF3B30) else c.sub
-                    val isMajor = true
-                    val innerR = radius - (if (isMajor) 14.dp.toPx() else 8.dp.toPx())
+                    val innerR = radius - 14.dp.toPx()
                     val x1 = center.x + innerR * cos(ang).toFloat()
                     val y1 = center.y + innerR * sin(ang).toFloat()
                     val x2 = center.x + radius * cos(ang).toFloat()
@@ -612,37 +526,27 @@ class MainActivity : ComponentActivity() {
     @Composable
     fun PillTab(label: String, selected: Boolean, c: Palette, onClick: () -> Unit) {
         PopSurface(
-            onClick = onClick,
-            shape = RoundedCornerShape(10.dp),
-            color = if (selected) c.accent else Color.Transparent,
-            pressedScale = 0.93f
+            onClick = onClick, shape = RoundedCornerShape(10.dp),
+            color = if (selected) c.accent else Color.Transparent, pressedScale = 0.93f
         ) {
             Text(label, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
-                color = if (selected) c.onAccent else c.sub,
-                modifier = Modifier.padding(16.dp, 8.dp))
+                color = if (selected) c.onAccent else c.sub, modifier = Modifier.padding(16.dp, 8.dp))
         }
     }
 
-    // ---------- Highway Scene (No Green, Keeps Ridge, Guardrail, Road & Bounce) ----------
+    // ---------- Highway Scene ----------
     @Composable
     fun PixelHighwayScene(
-        c: Palette,
-        carModel: PixelCarModel,
-        surgeSignal: Int,
-        carMood: CarMood,
-        onCycleProgress: (Float) -> Unit,
-        modifier: Modifier = Modifier
+        c: Palette, carModel: PixelCarModel, surgeSignal: Int, carMood: CarMood,
+        onCycleProgress: (Float) -> Unit, modifier: Modifier = Modifier
     ) {
         val infinite = rememberInfiniteTransition(label = "highway")
-
         val cycleProgress by infinite.animateFloat(
             initialValue = 0f, targetValue = 1f,
             animationSpec = infiniteRepeatable(tween(CAR_LOOP_MS.toInt(), easing = LinearEasing), RepeatMode.Restart),
             label = "cycleProgress"
         )
-        LaunchedEffect(cycleProgress) {
-            onCycleProgress(cycleProgress)
-        }
+        LaunchedEffect(cycleProgress) { onCycleProgress(cycleProgress) }
 
         val roadScroll by infinite.animateFloat(
             initialValue = 0f, targetValue = 1f,
@@ -692,9 +596,7 @@ class MainActivity : ComponentActivity() {
                 val dashSpan = 76.dp.toPx()
                 val dashShift = roadScroll * dashSpan
                 val laneRows = listOf(
-                    roadTop + (h - roadTop) * 0.25f,
-                    roadTop + (h - roadTop) * 0.56f,
-                    roadTop + (h - roadTop) * 0.82f
+                    roadTop + (h - roadTop) * 0.25f, roadTop + (h - roadTop) * 0.56f, roadTop + (h - roadTop) * 0.82f
                 )
                 laneRows.forEachIndexed { rIdx, ly ->
                     var dx = -dashShift - rIdx * 22.dp.toPx()
@@ -724,14 +626,7 @@ class MainActivity : ComponentActivity() {
                 }
                 val y = roadTop + 5.dp.toPx() + bounce
 
-                drawReferencePixelCar(
-                    model = carModel,
-                    mood = carMood,
-                    x = x,
-                    y = y,
-                    px = px,
-                    tick = roadScroll
-                )
+                drawReferencePixelCar(model = carModel, mood = carMood, x = x, y = y, px = px, tick = roadScroll)
             }
         }
     }
@@ -744,14 +639,7 @@ class MainActivity : ComponentActivity() {
         drawRect(color = color, topLeft = Offset(sx, sy), size = Size(sw, sh))
     }
 
-    private fun DrawScope.drawReferencePixelCar(
-        model: PixelCarModel,
-        mood: CarMood,
-        x: Float,
-        y: Float,
-        px: Float,
-        tick: Float
-    ) {
+    private fun DrawScope.drawReferencePixelCar(model: PixelCarModel, mood: CarMood, x: Float, y: Float, px: Float, tick: Float) {
         val outline = Color(0xFF0B0E12)
         val glass = Color(0xFF1A222B)
         val glassGlint = Color(0xFF88B4D4)
@@ -803,14 +691,10 @@ class MainActivity : ComponentActivity() {
 
         val tailColor = if (mood == CarMood.EXPENSE_REV) Color(0xFFFF1A1A) else Color(0xFFC92A2A)
         drawPxRect(x + 3 * px, y + 13 * px, 4 * px, 3 * px, tailColor, px)
-
         drawPxRect(x + 47 * px, y + 13 * px, 4 * px, 3 * px, model.accentLight, px)
         drawPxRect(x + 49 * px, y + 14 * px, 2 * px, px, Color.White, px)
-
         drawPxRect(x + px, exhaustY, 2 * px, 2 * px, Color(0xFFD5DCE4), px)
-        if (model.quadExhaust) {
-            drawPxRect(x + px, exhaustY - 2 * px, 2 * px, px, Color(0xFFD5DCE4), px)
-        }
+        if (model.quadExhaust) drawPxRect(x + px, exhaustY - 2 * px, 2 * px, px, Color(0xFFD5DCE4), px)
 
         for (wheelX in listOf(x + 9 * px, x + 39 * px)) {
             drawPxRect(wheelX - px, y + 15 * px, 11 * px, 9 * px, outline, px)
@@ -830,8 +714,7 @@ class MainActivity : ComponentActivity() {
                     .fillMaxHeight(animated.coerceAtLeast(0.03f))
                     .background(c.accent, RoundedCornerShape(bottomStart = 14.dp, bottomEnd = 14.dp)))
             }
-            Box(Modifier.offset(y = (-12).dp).size(22.dp).clip(CircleShape).background(c.accent)
-                .border(4.dp, c.bg, CircleShape))
+            Box(Modifier.offset(y = (-12).dp).size(22.dp).clip(CircleShape).background(c.accent).border(4.dp, c.bg, CircleShape))
             Spacer(Modifier.height(6.dp))
             Text("Month\nfuel left", fontSize = 11.sp, color = c.sub, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
         }
@@ -844,18 +727,10 @@ class MainActivity : ComponentActivity() {
         Box(Modifier.size(64.dp), contentAlignment = Alignment.Center) {
             Canvas(Modifier.fillMaxSize()) {
                 val stroke = 7.dp.toPx()
-                drawArc(
-                    c.divider, 0f, 360f, false,
-                    style = Stroke(stroke),
-                    size = Size(size.width - stroke, size.height - stroke),
-                    topLeft = Offset(stroke / 2, stroke / 2)
-                )
-                drawArc(
-                    c.gold, -90f, 360f * animated, false,
-                    style = Stroke(stroke, cap = StrokeCap.Round),
-                    size = Size(size.width - stroke, size.height - stroke),
-                    topLeft = Offset(stroke / 2, stroke / 2)
-                )
+                drawArc(c.divider, 0f, 360f, false, style = Stroke(stroke),
+                    size = Size(size.width - stroke, size.height - stroke), topLeft = Offset(stroke / 2, stroke / 2))
+                drawArc(c.gold, -90f, 360f * animated, false, style = Stroke(stroke, cap = StrokeCap.Round),
+                    size = Size(size.width - stroke, size.height - stroke), topLeft = Offset(stroke / 2, stroke / 2))
             }
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Text("$daysLeft", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = c.text)
@@ -878,8 +753,7 @@ class MainActivity : ComponentActivity() {
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
                     if (needsName) {
                         OutlinedTextField(name, { name = it }, label = { Text("What is it for?") }, singleLine = true)
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            modifier = Modifier.horizontalScroll(rememberScrollState())) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
                             chips.forEach { ch -> SuggestionChip({ name = ch }, { Text(ch) }) }
                         }
                     }
@@ -892,14 +766,7 @@ class MainActivity : ComponentActivity() {
     }
 
     @Composable
-    fun BudgetEntry(
-        c: Palette,
-        current: Long,
-        close: () -> Unit,
-        onAdd: (Long) -> Unit,
-        onSubtract: (Long) -> Unit,
-        onReset: () -> Unit
-    ) {
+    fun BudgetEntry(c: Palette, current: Long, close: () -> Unit, onAdd: (Long) -> Unit, onSubtract: (Long) -> Unit, onReset: () -> Unit) {
         var amount by remember { mutableStateOf("") }
         val value = amount.toLongOrNull() ?: 0
         AlertDialog(close,
